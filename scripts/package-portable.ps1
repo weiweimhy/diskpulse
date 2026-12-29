@@ -499,10 +499,71 @@ $ResolvedVersion = Assert-VersionsAligned -RequestedVersion $Version
 Write-Host "[DiskPulse] Verified aligned release version: v$ResolvedVersion" -ForegroundColor Green
 
 if (-not $SkipBuild) {
-    Invoke-Checked -FilePath "pnpm" -Arguments @("--dir", "apps/desktop", "tauri:build")
-    Invoke-Checked -FilePath "cargo" -Arguments @("build", "--release", "-p", "diskpulse-helper", "--bin", "diskpulse-helper")
-    Invoke-Checked -FilePath "cargo" -Arguments @("build", "--release", "-p", "diskpulse-service", "--bin", "DiskPulseSvc")
-    Invoke-Checked -FilePath "cargo" -Arguments @("build", "--release", "-p", "diskpulse-cli", "--bin", "diskpulse-cli")
+    # Remap host-specific source/registry/profile prefixes out of release binaries so builds on
+    # GitHub Actions (where CARGO_HOME defaults under %USERPROFILE%\.cargo) and contributor
+    # machines never leak host paths into panic locations and always pass the hygiene audit.
+    $sep = [string][char]0x1f
+    $savedEncodedRustflags = $env:CARGO_ENCODED_RUSTFLAGS
+    $savedRustflags = $env:RUSTFLAGS
+    $hadEncodedRustflags = Test-Path Env:CARGO_ENCODED_RUSTFLAGS
+    $hadRustflags = Test-Path Env:RUSTFLAGS
+    $rustflagsList = New-Object System.Collections.Generic.List[string]
+    if (-not [string]::IsNullOrEmpty($savedEncodedRustflags)) {
+        foreach ($tok in $savedEncodedRustflags.Split([char]0x1f)) {
+            if (-not [string]::IsNullOrEmpty($tok)) { $rustflagsList.Add($tok) }
+        }
+    } elseif (-not [string]::IsNullOrWhiteSpace($savedRustflags)) {
+        foreach ($tok in ($savedRustflags -split '\s+')) {
+            if (-not [string]::IsNullOrWhiteSpace($tok)) { $rustflagsList.Add($tok) }
+        }
+    }
+
+    $cargoHomePath = if (-not [string]::IsNullOrWhiteSpace($env:CARGO_HOME)) {
+        $env:CARGO_HOME.TrimEnd('\', '/')
+    } elseif (-not [string]::IsNullOrWhiteSpace($env:USERPROFILE)) {
+        (Join-Path $env:USERPROFILE ".cargo").TrimEnd('\', '/')
+    } else {
+        ""
+    }
+    $rustupHomePath = if (-not [string]::IsNullOrWhiteSpace($env:RUSTUP_HOME)) {
+        $env:RUSTUP_HOME.TrimEnd('\', '/')
+    } elseif (-not [string]::IsNullOrWhiteSpace($env:USERPROFILE)) {
+        (Join-Path $env:USERPROFILE ".rustup").TrimEnd('\', '/')
+    } else {
+        ""
+    }
+    $remapPairs = @(
+        @{ From = $(if (-not [string]::IsNullOrWhiteSpace($env:USERPROFILE)) { $env:USERPROFILE.TrimEnd('\', '/') } else { "" }); To = "/user" },
+        @{ From = $cargoHomePath; To = "/cargo" },
+        @{ From = $rustupHomePath; To = "/rustup" },
+        @{ From = $RepoRoot.TrimEnd('\', '/'); To = "/diskpulse" }
+    )
+    foreach ($pair in $remapPairs) {
+        if (-not [string]::IsNullOrWhiteSpace($pair.From)) {
+            $rustflagsList.Add("--remap-path-prefix=$($pair.From)=$($pair.To)")
+        }
+    }
+
+    try {
+        Remove-Item Env:RUSTFLAGS -ErrorAction SilentlyContinue
+        $env:CARGO_ENCODED_RUSTFLAGS = ($rustflagsList -join $sep)
+        Invoke-Checked -FilePath "pnpm" -Arguments @("--dir", "apps/desktop", "tauri:build")
+        Invoke-Checked -FilePath "cargo" -Arguments @("build", "--release", "-p", "diskpulse-helper", "--bin", "diskpulse-helper")
+        Invoke-Checked -FilePath "cargo" -Arguments @("build", "--release", "-p", "diskpulse-service", "--bin", "DiskPulseSvc")
+        Invoke-Checked -FilePath "cargo" -Arguments @("build", "--release", "-p", "diskpulse-cli", "--bin", "diskpulse-cli")
+    }
+    finally {
+        if ($hadEncodedRustflags) {
+            $env:CARGO_ENCODED_RUSTFLAGS = $savedEncodedRustflags
+        } else {
+            Remove-Item Env:CARGO_ENCODED_RUSTFLAGS -ErrorAction SilentlyContinue
+        }
+        if ($hadRustflags) {
+            $env:RUSTFLAGS = $savedRustflags
+        } else {
+            Remove-Item Env:RUSTFLAGS -ErrorAction SilentlyContinue
+        }
+    }
 }
 
 $CargoTargetRoot = if (-not [string]::IsNullOrWhiteSpace($env:CARGO_TARGET_DIR)) {

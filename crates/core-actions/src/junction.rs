@@ -6057,10 +6057,28 @@ mod tests {
         assert_eq!(parsed, PathBuf::from(raw));
     }
 
+    /// Resolves `std::env::temp_dir()` to its real long path without Windows `\\?\` verbatim
+    /// prefix so tests stay consistent with `USERPROFILE` and `fs::canonicalize` on runners
+    /// whose `%TEMP%` contains an 8.3 short segment (e.g. `%USERPROFILE%` shortened to 8.3 form).
+    fn canonical_temp_dir() -> PathBuf {
+        let raw = std::env::temp_dir();
+        let resolved = std::fs::canonicalize(&raw).unwrap_or(raw);
+        #[cfg(windows)]
+        if let Some(s) = resolved.to_str() {
+            if let Some(unc) = s.strip_prefix(r"\\?\UNC\") {
+                return PathBuf::from(format!(r"\\{unc}"));
+            }
+            if let Some(stripped) = s.strip_prefix(r"\\?\") {
+                return PathBuf::from(stripped);
+            }
+        }
+        resolved
+    }
+
     #[test]
     fn sha256_tree_is_deterministic_and_detects_single_byte_tamper() {
         let pid = std::process::id();
-        let base = std::env::temp_dir().join(format!("diskpulse-jnc-tree-unit-{pid}"));
+        let base = canonical_temp_dir().join(format!("diskpulse-jnc-tree-unit-{pid}"));
         let _ = remove_path_cleanly(&base);
         let a = base.join("a");
         let b = base.join("b");
@@ -6093,7 +6111,7 @@ mod tests {
     #[test]
     fn p0_swapped_rollback_refuses_corrupted_backup_and_preserves_target() {
         let pid = std::process::id();
-        let base = std::env::temp_dir().join(format!("diskpulse-jnc-p0-rb-{pid}"));
+        let base = canonical_temp_dir().join(format!("diskpulse-jnc-p0-rb-{pid}"));
         let _ = remove_path_cleanly(&base);
         let source = base.join("src_data");
         let target = base.join("dst_data");
@@ -6176,7 +6194,7 @@ mod tests {
     #[test]
     fn p0_step5b_resume_cleans_deleting_backup_even_after_live_app_writes() {
         let pid = std::process::id();
-        let base = std::env::temp_dir().join(format!("diskpulse-jnc-p0-5b-{pid}"));
+        let base = canonical_temp_dir().join(format!("diskpulse-jnc-p0-5b-{pid}"));
         let _ = remove_path_cleanly(&base);
         let source = base.join("src_data");
         let target = base.join("dst_data");
@@ -6260,7 +6278,7 @@ mod tests {
     #[test]
     fn junction_cancel_during_copying_rolls_back_staging_and_leaves_source_untouched() {
         let pid = std::process::id();
-        let base = std::env::temp_dir().join(format!("diskpulse-jnc-e22-cancel-copy-{pid}"));
+        let base = canonical_temp_dir().join(format!("diskpulse-jnc-e22-cancel-copy-{pid}"));
         let _ = remove_path_cleanly(&base);
         let source = base.join("src_models");
         let target = base.join("dst_models");
@@ -6335,7 +6353,7 @@ mod tests {
     #[test]
     fn junction_cancel_during_sha256_rolls_back_and_cancel_after_swapping_is_ignored() {
         let pid = std::process::id();
-        let base = std::env::temp_dir().join(format!("diskpulse-jnc-e22-cancel-sha-{pid}"));
+        let base = canonical_temp_dir().join(format!("diskpulse-jnc-e22-cancel-sha-{pid}"));
         let _ = remove_path_cleanly(&base);
         let source = base.join("src_data");
         let target = base.join("dst_data");
@@ -6427,7 +6445,7 @@ mod tests {
     #[test]
     fn e51b_privileged_junction_op_full_lifecycle_cancel_recover_and_restore() {
         let pid = std::process::id();
-        let base = std::env::temp_dir().join(format!("diskpulse-jnc-e51b-priv-{pid}"));
+        let base = canonical_temp_dir().join(format!("diskpulse-jnc-e51b-priv-{pid}"));
         let _ = remove_path_cleanly(&base);
 
         let allowed_root = base.join("AllowedProgramFiles");
@@ -6707,7 +6725,7 @@ mod tests {
     #[test]
     fn p0_1_swap_and_activate_and_acl_helper_block_reparse_staging_and_ancestors() {
         let base =
-            std::env::temp_dir().join(format!("diskpulse-jnc-p0-1-reparse-{}", std::process::id()));
+            canonical_temp_dir().join(format!("diskpulse-jnc-p0-1-reparse-{}", std::process::id()));
         let _ = remove_path_cleanly(&base);
         let allowed_root = base.join("AllowedApps");
         let source = allowed_root.join("AppA");
@@ -6809,7 +6827,7 @@ mod tests {
         // rejected as a parent for SystemProtected migrations.
         #[cfg(windows)]
         {
-            let base = std::env::temp_dir()
+            let base = canonical_temp_dir()
                 .join(format!("diskpulse-jnc-p0-2-parent-{}", std::process::id()));
             let _ = remove_path_cleanly(&base);
             let user_parent = base.join("UserDir");
@@ -6882,7 +6900,7 @@ mod tests {
         }
 
         let base =
-            std::env::temp_dir().join(format!("diskpulse-jnc-p1-5-step4b-{}", std::process::id()));
+            canonical_temp_dir().join(format!("diskpulse-jnc-p1-5-step4b-{}", std::process::id()));
         let _ = remove_path_cleanly(&base);
         let allowed_root = base.join("AllowedApps");
         let source = allowed_root.join("AppLocked");
@@ -6978,7 +6996,7 @@ mod tests {
     fn r2_p0_1_open_dir_handle_no_reparse_blocks_ancestor_junction_toctou() {
         use windows::Win32::Storage::FileSystem::READ_CONTROL;
 
-        let base = std::env::temp_dir().join(format!(
+        let base = canonical_temp_dir().join(format!(
             "diskpulse-jnc-r2-p0-1-toctou-{}",
             std::process::id()
         ));
@@ -7124,7 +7142,7 @@ mod tests {
 
         // Part B & C: `SwapAndActivate` and `RecoverInterrupted(Resume)` MUST strictly propagate
         // `apply_privileged_target_acl` errors instead of silently ignoring them via `let _ =`.
-        let base = std::env::temp_dir().join(format!(
+        let base = canonical_temp_dir().join(format!(
             "diskpulse-jnc-r2-p1-1-acl-prop-{}",
             std::process::id()
         ));

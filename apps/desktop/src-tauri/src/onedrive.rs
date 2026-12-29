@@ -852,7 +852,13 @@ mod tests {
             .as_nanos();
         let dir = std::env::temp_dir().join(format!("dp_desktop_e52a_{tag}_{nanos}"));
         std::fs::create_dir_all(&dir).unwrap();
-        dir
+        std::fs::canonicalize(&dir)
+            .ok()
+            .and_then(|p| {
+                p.to_str()
+                    .map(|s| PathBuf::from(s.strip_prefix(r"\\?\").unwrap_or(s)))
+            })
+            .unwrap_or(dir)
     }
 
     fn build_state(sandbox: &Path, backend: Arc<dyn PrivilegedBackend>) -> DesktopState {

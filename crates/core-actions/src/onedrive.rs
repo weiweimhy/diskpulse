@@ -2220,7 +2220,15 @@ mod tests {
             .duration_since(UNIX_EPOCH)
             .unwrap_or_default()
             .as_nanos();
-        let base = std::env::temp_dir().join(format!("dp_e52a_{label}_{nanos}"));
+        let raw_base = std::env::temp_dir().join(format!("dp_e52a_{label}_{nanos}"));
+        std::fs::create_dir_all(&raw_base).unwrap();
+        let base = std::fs::canonicalize(&raw_base)
+            .ok()
+            .and_then(|p| {
+                p.to_str()
+                    .map(|s| PathBuf::from(s.strip_prefix(r"\\?\").unwrap_or(s)))
+            })
+            .unwrap_or(raw_base);
         let profile = base.join("UserAlice");
         let onedrive = profile.join("OneDrive");
         std::fs::create_dir_all(onedrive.join("Docs")).unwrap();

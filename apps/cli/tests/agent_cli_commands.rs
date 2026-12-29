@@ -48,7 +48,13 @@ fn temp_sandbox(label: &str) -> PathBuf {
         ts
     ));
     fs::create_dir_all(&dir).unwrap();
-    dir
+    fs::canonicalize(&dir)
+        .ok()
+        .and_then(|p| {
+            p.to_str()
+                .map(|s| PathBuf::from(s.strip_prefix(r"\\?\").unwrap_or(s)))
+        })
+        .unwrap_or(dir)
 }
 
 fn rules_dir_path() -> PathBuf {

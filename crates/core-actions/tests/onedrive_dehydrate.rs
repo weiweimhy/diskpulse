@@ -18,7 +18,13 @@ fn unique_sandbox(tag: &str) -> PathBuf {
         .as_nanos();
     let dir = std::env::temp_dir().join(format!("dp_e52a_it_{tag}_{nanos}"));
     std::fs::create_dir_all(&dir).unwrap();
-    dir
+    std::fs::canonicalize(&dir)
+        .ok()
+        .and_then(|p| {
+            p.to_str()
+                .map(|s| PathBuf::from(s.strip_prefix(r"\\?\").unwrap_or(s)))
+        })
+        .unwrap_or(dir)
 }
 
 #[test]

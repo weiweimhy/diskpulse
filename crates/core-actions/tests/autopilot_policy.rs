@@ -32,7 +32,14 @@ impl TempSandbox {
                 .as_nanos()
         ));
         fs::create_dir_all(&dir).unwrap();
-        Self(dir)
+        let canonical = fs::canonicalize(&dir)
+            .ok()
+            .and_then(|p| {
+                p.to_str()
+                    .map(|s| PathBuf::from(s.strip_prefix(r"\\?\").unwrap_or(s)))
+            })
+            .unwrap_or(dir);
+        Self(canonical)
     }
 
     fn path(&self) -> &Path {
