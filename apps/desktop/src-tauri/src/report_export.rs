@@ -510,7 +510,7 @@ fn build_prepared_report(
             for row in &rows {
                 let path = r(&row.full_path);
                 let name = r(&row.name);
-                let identity = row.identity.as_deref().map(&r).unwrap_or_default();
+                let identity = row.identity.as_deref().map(r).unwrap_or_default();
                 let category = row.category.map(rule_category_label).unwrap_or("");
                 let sw_name = row
                     .attributed_software
@@ -610,7 +610,7 @@ fn build_prepared_report(
             for row in &rows {
                 let path = r(&row.full_path);
                 let name = r(&row.name);
-                let identity = row.identity.as_deref().map(&r).unwrap_or_default();
+                let identity = row.identity.as_deref().map(r).unwrap_or_default();
                 let before = row.before_bytes.unwrap_or(0);
                 let delta = row.delta_bytes.unwrap_or(0);
                 let diff_kind = row
@@ -705,7 +705,7 @@ fn build_prepared_report(
                 let name = r(&item.name);
                 let full_path = r(&item.full_path);
                 let parent_path = r(&item.parent_path);
-                let identity = item.identity.as_deref().map(&r).unwrap_or_default();
+                let identity = item.identity.as_deref().map(r).unwrap_or_default();
                 let sw_name = item
                     .attributed_software
                     .as_ref()
@@ -804,7 +804,7 @@ fn build_prepared_report(
             let mut json_rows = Vec::with_capacity(sliced.len());
             for g in sliced {
                 let display_name = r(&g.display_name);
-                let publisher = g.publisher.as_deref().map(&r).unwrap_or_default();
+                let publisher = g.publisher.as_deref().map(r).unwrap_or_default();
                 let cat_label = rule_category_label(g.category);
                 let install_kind = format!("{:?}", g.install_kind).to_ascii_lowercase();
                 let top_paths = g
