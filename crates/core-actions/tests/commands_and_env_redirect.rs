@@ -215,12 +215,37 @@ fn package_manager_and_system_templates_build_exact_direct_argv_and_audit() {
 
     for (tpl, expected_args) in pkg_cases {
         assert!(!tpl.requires_elevation());
+        let is_node_cli = matches!(
+            tpl,
+            CommandTemplate::NpmCacheClean
+                | CommandTemplate::PnpmStorePrune
+                | CommandTemplate::YarnCacheClean
+        );
         let report = exec.execute(&tpl, Some(&mut audit)).unwrap();
         assert_eq!(report.steps.len(), 1);
         assert!(report.steps[0].success);
         let last = exec.runner().recorded_invocations().pop().unwrap();
+        assert!(
+            !is_forbidden_shell_program(&last.program),
+            "must never invoke shell wrapper '{}'",
+            last.program
+        );
         let actual_args: Vec<&str> = last.args.iter().map(String::as_str).collect();
-        assert_eq!(actual_args, expected_args);
+        if is_node_cli && last.program.to_ascii_lowercase().ends_with("node.exe") {
+            let cli_entry = actual_args
+                .first()
+                .expect("node.exe invocation must pass CLI JS entrypoint as arg[0]")
+                .to_ascii_lowercase();
+            assert!(
+                cli_entry.ends_with(".js")
+                    || cli_entry.ends_with(".cjs")
+                    || cli_entry.ends_with(".mjs"),
+                "unexpected node.exe entrypoint '{cli_entry}'"
+            );
+            assert_eq!(&actual_args[1..], expected_args);
+        } else {
+            assert_eq!(actual_args, expected_args);
+        }
     }
 
     // 2. DISM (with and without /ResetBase)
