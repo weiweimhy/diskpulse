@@ -1,0 +1,9 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Minimal default capability for DiskPulse normal-privilege desktop window.",
+  "windows": ["main"],
+  "permissions": [
+    "core:default"
+  ]
+}

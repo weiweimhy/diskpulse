@@ -1,0 +1,380 @@
+# DiskPulse 内置规则库 · Windows 系统核心与硬件大户（24 条）
+# 规范：docs/specs/04-V1.2全域规则图谱与软件归属规格.md
+# 原则：
+# - 核心受保护路径（WinSxS、System32、SysWOW64、WindowsApps、System Volume Information、$Recycle.Bin、OneDrive）
+#   一律标为 forbidden（🔴），绝不允许 quarantine 或 migrate。
+# - C:\Windows 下任何子目录均严禁绑定 migrate（Junction 禁止黑名单）。
+
+rules:
+  - id: win-winsxs
+    name: Windows WinSxS 组件存储
+    category: system
+    risk_level: forbidden
+    match:
+      paths:
+        - "%WINDIR%\\WinSxS"
+    explain:
+      summary: "Windows 核心组件存储（含大量指向 System32 的硬链接），直删会导致系统无法启动或更新损坏。"
+      impact: "严禁直接删除或搬家；仅允许通过微软官方 DISM 工具安全清理已过期的旧版本组件。"
+    actions:
+      - type: command
+        label: "使用 DISM 清理过期组件（StartComponentCleanup）"
+        template_id: "dism_start_component_cleanup"
+
+  - id: win-system32
+    name: Windows System32 核心系统目录
+    category: system
+    risk_level: forbidden
+    match:
+      paths:
+        - "%WINDIR%\\System32"
+    explain:
+      summary: "Windows 操作系统内核、核心运行库（DLL）、系统服务与内置管理工具所在目录。"
+      impact: "绝对禁止删除、隔离或创建 Junction 迁移。"
+    actions: []
+
+  - id: win-syswow64
+    name: Windows SysWOW64 兼容子系统目录
+    category: system
+    risk_level: forbidden
+    match:
+      paths:
+        - "%WINDIR%\\SysWOW64"
+    explain:
+      summary: "64 位 Windows 用于运行 32 位应用程序的核心系统库目录。"
+      impact: "绝对禁止删除、隔离或创建 Junction 迁移。"
+    actions: []
+
+  - id: win-windowsapps
+    name: WindowsApps 商店应用受保护目录
+    category: system
+    risk_level: forbidden
+    match:
+      paths:
+        - "%PROGRAMFILES%\\WindowsApps"
+    explain:
+      summary: "Microsoft Store 与内置 UWP/MSIX 应用（含终端、WSL 等）的受保护安装目录，强依赖严格 ACL 权限。"
+      impact: "严禁直接删除或建立 Junction；如需释放空间请在 Windows「设置 → 应用 → 已安装的应用」中原生移动或卸载应用。"
+    actions:
+      - type: native_move
+        label: "在 Windows「设置 → 应用」原生移动或卸载商店应用"
+        guide: "打开 Windows 设置 → 应用 → 已安装的应用，找到占用较大的 Microsoft Store 应用，点击右侧「…」选择「移动」至非系统盘，或直接卸载不需要的商店应用（部分系统内置组件不支持移动）。"
+
+  - id: win-system-volume-info
+    name: System Volume Information（VSS 卷影副本）
+    category: system
+    risk_level: forbidden
+    match:
+      paths:
+        - "%SYSTEMDRIVE%\\System Volume Information"
+    explain:
+      summary: "NTFS 卷级元数据、系统还原点与 VSS 卷影副本存储区，常构成「幽灵空间」主体。"
+      impact: "严禁手动强删目录；仅可通过官方 vssadmin 调整卷影副本最大配额上限来安全回收空间。"
+    actions:
+      - type: command
+        label: "使用 vssadmin 调整卷影副本空间上限"
+        template_id: "vssadmin_resize_shadowstorage"
+
+  - id: win-recycle-bin
+    name: Windows 回收站（$Recycle.Bin）
+    category: system
+    risk_level: forbidden
+    match:
+      paths:
+        - "%SYSTEMDRIVE%\\$Recycle.Bin"
+    explain:
+      summary: "系统级回收站容器目录，存放各用户 SID 已软删除但尚未永久释放的磁盘文件。"
+      impact: "严禁破坏容器目录本身或建 Junction；仅可通过系统清空回收站 API 安全释放内部文件。"
+    actions:
+      - type: command
+        label: "安全清空系统回收站"
+        template_id: "empty_recycle_bin"
+
+  - id: win-onedrive-root
+    name: OneDrive 云端同步根目录
+    category: system
+    risk_level: forbidden
+    match:
+      paths:
+        - "%USERPROFILE%\\OneDrive"
+        - "%ONEDRIVE%"
+        - "%ONEDRIVECONSUMER%"
+        - "%ONEDRIVECOMMERCIAL%"
+    explain:
+      summary: "OneDrive 云端同步目录包含云端重解析占位符与双向同步状态，直接操作易触发云端误删或同步死循环。"
+      impact: "严禁直接隔离或创建 Junction；请使用 OneDrive 内置「释放空间」或官方更改文件夹位置。"
+    actions:
+      - type: native_move
+        label: "通过 OneDrive 官方设置释放空间或迁移同步目录"
+        guide: "右键 OneDrive 目录选择「释放空间」转为云端占位，或在 OneDrive 设置 → 账号 → 取消链接此电脑后重新选择其他盘目录。"
+
+  - id: win-hiberfil
+    name: Windows 休眠文件（hiberfil.sys）
+    category: system
+    risk_level: command
+    match:
+      paths:
+        - "%SYSTEMDRIVE%\\hiberfil.sys"
+    explain:
+      summary: "Windows 休眠与快速启动使用的内存镜像文件，通常占物理内存的 40%–75%（12–32 GB）。"
+      impact: "通过官方 powercfg 命令关闭休眠可立即回收全部空间，但会同时关闭「休眠」与「快速启动」功能（可随时重新开启）。"
+    actions:
+      - type: command
+        label: "使用 powercfg 关闭休眠并回收空间"
+        template_id: "powercfg_hibernate_off"
+
+  - id: win-pagefile
+    name: Windows 虚拟内存页面文件（pagefile.sys / swapfile.sys）
+    category: system
+    risk_level: command
+    match:
+      paths:
+        - "%SYSTEMDRIVE%\\pagefile.sys"
+        - "%SYSTEMDRIVE%\\swapfile.sys"
+    explain:
+      summary: "Windows 内存管理所需的分页文件，内存压力大时可能自动扩展至数十 GB。"
+      impact: "运行期被内核独占锁定且不可直接删除；如 C 盘极度吃紧，可通过系统高级设置将分页文件改配至其他高速 SSD 盘。"
+    actions:
+      - type: native_move
+        label: "在 Windows 高级系统设置中迁移虚拟内存"
+        guide: "打开「系统属性 → 高级 → 性能设置 → 高级 → 虚拟内存更改」，取消自动管理并在其他 SSD 分区设置系统管理大小后重启。"
+
+  - id: win-driverstore
+    name: Windows 驱动程序存储区（DriverStore）
+    category: system
+    risk_level: command
+    match:
+      paths:
+        - "%WINDIR%\\System32\\DriverStore\\FileRepository"
+    explain:
+      summary: "显卡（NVIDIA/AMD）等驱动多次升级后会在 DriverStore 保留大量历史旧驱动包，常占 5–15 GB。"
+      impact: "属于 System32 受保护路径，严禁手工删除文件；仅允许通过官方 pnputil 枚举并清理未使用的旧版第三方驱动。"
+    actions:
+      - type: command
+        label: "使用 pnputil 安全清理过期旧驱动包"
+        template_id: "pnputil_delete_old_drivers"
+
+  - id: win-search-edb
+    name: Windows Search 全文搜索索引库（Windows.edb / Windows.db）
+    category: system
+    risk_level: command
+    match:
+      paths:
+        - "%PROGRAMDATA%\\Microsoft\\Search\\Data\\Applications\\Windows\\Windows.edb"
+        - "%PROGRAMDATA%\\Microsoft\\Search\\Data\\Applications\\Windows\\Windows.db"
+    explain:
+      summary: "Windows Search 服务维护的本地文件与邮件搜索索引数据库。当前显示体积为索引库总占用，重建索引仅能清除历史碎片，并非清空全部空间。"
+      impact: "不可在服务运行中强删；停服删除旧库后，Windows 会立即在后台重新扫描文件并重建索引（期间短暂影响搜索速度）。最终净省空间通常明显小于当前体积，若原索引较紧凑甚至会涨回接近原大小；如需大幅缩容，请在 Windows「索引选项」中精简索引范围。"
+    actions:
+      - type: command
+        label: "停服重建 Windows 搜索索引（仅去碎片）"
+        template_id: "windows_search_rebuild"
+
+  - id: win-software-distribution
+    name: Windows Update 更新下载缓存
+    category: system
+    risk_level: command
+    match:
+      paths:
+        - "%WINDIR%\\SoftwareDistribution\\Download"
+    explain:
+      summary: "Windows 系统更新已下载完成的补丁安装缓存，安装完毕后常残留数 GB 文件。"
+      impact: "推荐通过官方流程暂挂更新服务后清理（不影响已安装系统补丁），也可对未占用旧包移入隔离区。"
+    actions:
+      - type: command
+        label: "暂停更新服务并安全清理更新缓存"
+        template_id: "windows_update_cache_clean"
+      - type: quarantine
+        label: "将未占用旧补丁包移入隔离区（仅清空内部子项）"
+        children_only: true
+
+  - id: win-delivery-optimization
+    name: Windows 传递优化下载缓存
+    category: system
+    risk_level: safe
+    match:
+      paths:
+        - "%WINDIR%\\ServiceProfiles\\NetworkService\\AppData\\Local\\Microsoft\\Windows\\DeliveryOptimization\\Cache"
+        - "%PROGRAMDATA%\\Microsoft\\Windows\\DeliveryOptimization\\Cache"
+    explain:
+      summary: "Windows Update 与 Microsoft Store 用于局域网/P2P 分发的传递优化下载缓存。"
+      impact: "该目录常被传递优化服务（DoSvc）实时占用，推荐通过官方流程暂停服务后安全清空（不影响已安装的应用与系统更新），也可仅将未占用旧缓存移入隔离区。"
+    actions:
+      - type: command
+        label: "暂停传递优化服务并安全清理缓存"
+        template_id: "windows_delivery_optimization_clean"
+      - type: quarantine
+        label: "将未占用缓存移入隔离区（仅清空内部子项）"
+        children_only: true
+
+  - id: win-crash-dumps
+    name: Windows 蓝屏转储与错误报告（CrashDumps / WER）
+    category: system
+    risk_level: safe
+    match:
+      paths:
+        - "%WINDIR%\\Minidump"
+        - "%WINDIR%\\MEMORY.DMP"
+        - "%LOCALAPPDATA%\\CrashDumps"
+        - "%PROGRAMDATA%\\Microsoft\\Windows\\WER\\ReportArchive"
+        - "%PROGRAMDATA%\\Microsoft\\Windows\\WER\\ReportQueue"
+    explain:
+      summary: "系统蓝屏（BSOD）内核内存转储与应用程序崩溃诊断归档，单次完整转储可达数 GB。"
+      impact: "若当前无需排查近期蓝屏/闪退原因，移入隔离区完全安全。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+
+  - id: win-temp-dirs
+    name: Windows 系统与当前用户临时文件目录
+    category: system
+    risk_level: safe
+    match:
+      paths:
+        - "%WINDIR%\\Temp"
+        - "%TEMP%"
+    explain:
+      summary: "安装程序、解压工具与系统服务遗留的临时目录，未清理的旧文件容易持续堆积。"
+      impact: "仅清空目录内部历史临时子项（绝不移走 %WINDIR%\\Temp 或 %TEMP% 目录本体），并自动跳过被进程占用的活跃文件。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理（仅清空内部子项）"
+        children_only: true
+
+  - id: win-system-logs
+    name: Windows 更新与组件维护日志（CBS / DISM）
+    category: system
+    risk_level: safe
+    match:
+      paths:
+        - "%WINDIR%\\Logs\\CBS"
+        - "%WINDIR%\\Logs\\DISM"
+    explain:
+      summary: "系统修复与补丁安装留下的 CBS/DISM 诊断归档日志（不含 SoftwareDistribution\\DataStore ESE 事务日志）。"
+      impact: "清理已归档旧日志不影响系统功能，正在写入的活跃日志会被占用检查自动跳过。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理（仅清空内部子项）"
+        children_only: true
+
+  - id: win-directx-shader-cache
+    name: DirectX 与显卡驱动着色器缓存
+    category: system
+    risk_level: safe
+    match:
+      paths:
+        - "%LOCALAPPDATA%\\D3DSCache"
+        - "%LOCALAPPDATA%\\AMD\\DxCache"
+        - "%LOCALAPPDATA%\\Intel\\ShaderCache"
+    explain:
+      summary: "DirectX 12 及 AMD/Intel 显卡驱动为游戏与硬件加速应用缓存的已编译着色器。"
+      impact: "清理安全，仅在下次启动相关应用时按需重新编译。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+
+  - id: win-installer-cache
+    name: Windows MSI / MSP 安装程序补丁缓存（C:\\Windows\\Installer）
+    category: system
+    risk_level: forbidden
+    match:
+      paths:
+        - "%WINDIR%\\Installer"
+    explain:
+      summary: "Windows Installer 保存的已安装软件 MSI 安装源与 MSP 安全补丁基线，常占用 5–30 GB。"
+      impact: "绝对禁止直接删除或建 Junction，否则 Office、Visual Studio、SQL Server 等软件将无法更新、修复或卸载。"
+    actions: []
+
+  - id: win-windows-old
+    name: 以前的 Windows 安装备份（Windows.old）
+    category: system
+    risk_level: command
+    match:
+      paths:
+        - "%SYSTEMDRIVE%\\Windows.old"
+    explain:
+      summary: "Windows 大版本升级或重置系统后保留的旧系统回滚备份，通常占 15–30 GB（默认 10 天后由系统自动回收）。"
+      impact: "受 TrustedInstaller ACL 保护，严禁直接移入隔离区或建 Junction；确认无需回退旧版本后请使用系统「存储感知」或磁盘清理官方移除。"
+    actions:
+      - type: native_move
+        label: "使用 Windows「设置 → 存储 → 临时文件」官方清理"
+        guide: "打开 Windows 设置 → 系统 → 存储 → 临时文件，勾选「以前的 Windows 安装」点击删除；或运行 cleanmgr 点击「清理系统文件」后勾选移除。"
+
+  - id: win-powertoys-updates
+    name: Microsoft PowerToys 历史更新安装包残留
+    category: system
+    risk_level: safe
+    match:
+      paths:
+        - "%LOCALAPPDATA%\\Microsoft\\PowerToys\\Updates"
+    explain:
+      summary: "PowerToys 自动检查升级时下载到本地的旧版 MSI/EXE 更新安装包缓存，升级完成后常残留数百 MB。"
+      impact: "仅包含已下载的安装包缓存，不影响 PowerToys 当前运行与个人配置。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+
+  - id: win-electron-updater-caches
+    name: 桌面应用自动更新安装包残留（*-updater）
+    category: system
+    risk_level: safe
+    match:
+      paths:
+        - "%LOCALAPPDATA%\\*-updater\\pending"
+        - "%LOCALAPPDATA%\\*-updater\\installer.exe"
+    explain:
+      summary: "Electron / NSIS 桌面客户端（如编辑器、协作工具、AI 客户端）自动升级时在 AppData\\Local\\*-updater 遗留的离线安装包与 pending 更新缓存，多款软件累计常达 1–3 GB。"
+      impact: "仅清理已下载的升级安装包缓存，绝不触碰应用本体安装目录与用户数据；下次有新版本时客户端会自动重新下载。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+
+  - id: win-gpu-installer-residue
+    name: NVIDIA / AMD / Intel 显卡驱动解压与下载安装包残留
+    category: system
+    risk_level: safe
+    match:
+      paths:
+        - "%SYSTEMDRIVE%\\NVIDIA\\DisplayDriver"
+        - "%PROGRAMDATA%\\NVIDIA Corporation\\Downloader"
+        - "%SYSTEMDRIVE%\\AMD\\AMD-Software-Installer"
+        - "%SYSTEMDRIVE%\\AMD\\Chipset_Software"
+        - "%SYSTEMDRIVE%\\Intel\\Logs"
+    explain:
+      summary: "NVIDIA DisplayDriver 解压目录、NVIDIA App/GeForce Experience 下载缓存及 AMD 驱动自解压安装包残留，多次更新驱动后常占 2–10 GB。"
+      impact: "严格避开 System32\\DriverStore 正在使用的已安装驱动，仅清理安装完成后的离线解压残留包，安全可清。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+
+  - id: win-explorer-thumb-cache
+    name: Windows 资源管理器缩略图与图标缓存（thumbcache / iconcache）
+    category: system
+    risk_level: safe
+    match:
+      paths:
+        - "%LOCALAPPDATA%\\Microsoft\\Windows\\Explorer\\thumbcache_*.db"
+        - "%LOCALAPPDATA%\\Microsoft\\Windows\\Explorer\\iconcache_*.db"
+    explain:
+      summary: "Windows 文件资源管理器为图片、视频和文档生成的本地缩略图与图标缓存数据库，长期浏览素材库可达数 GB。"
+      impact: "精确匹配缓存 .db 文件本体而不触碰 Explorer 目录其他配置；正在被资源管理器占用的活跃文件会被占用检查自动跳过，清理后浏览文件夹时自动重建。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+
+  - id: win-crypto-wallets
+    name: 加密资产钱包与本地密钥存储目录（Electrum / Exodus / Bitcoin / Ledger）
+    category: system
+    risk_level: forbidden
+    match:
+      paths:
+        - "%APPDATA%\\Electrum"
+        - "%APPDATA%\\Exodus"
+        - "%APPDATA%\\Bitcoin"
+        - "%APPDATA%\\Ethereum"
+        - "%APPDATA%\\Ledger Live"
+        - "%APPDATA%\\MetaMask"
+    explain:
+      summary: "桌面加密货币钱包软件存放助记词加密库、keystore 与本地区块链状态的高敏感资产目录。"
+      impact: "绝对禁止任何自动清理、隔离或无损搬家操作，任何误删都可能导致不可逆的资产永久丢失。"
+    actions: []

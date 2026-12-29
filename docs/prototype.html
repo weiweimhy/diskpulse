@@ -1,0 +1,1884 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>DiskPulse — C 盘空间感知与安全治理原型 (V1/V1.5 · 评审优化版)</title>
+<style>
+  :root {
+    --bg-app: #0c0f14;
+    --bg-rail: #10141c;
+    --bg-surface: #151b24;
+    --bg-surface-2: #1b2330;
+    --bg-hover: #212b3a;
+    --bg-selected: rgba(56, 189, 248, 0.12);
+    --border: rgba(255, 255, 255, 0.08);
+    --border-strong: rgba(255, 255, 255, 0.15);
+    --text-1: #eef2f8;
+    --text-2: #9ba7b8;
+    --text-3: #687588;
+    --accent: #38bdf8;
+    --accent-bg: rgba(56, 189, 248, 0.14);
+    --green: #10b981;
+    --green-bg: rgba(16, 185, 129, 0.14);
+    --amber: #f59e0b;
+    --amber-bg: rgba(245, 158, 11, 0.14);
+    --orange: #f97316;
+    --orange-bg: rgba(249, 115, 22, 0.14);
+    --red: #f43f5e;
+    --red-bg: rgba(244, 63, 94, 0.14);
+    --purple: #a78bfa;
+    --purple-bg: rgba(167, 139, 250, 0.14);
+    --shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+    --radius: 10px;
+    --radius-sm: 6px;
+    --mono: "Cascadia Code", "JetBrains Mono", Consolas, "Courier New", monospace;
+    --sans: "Segoe UI Variable", "Segoe UI", "Microsoft YaHei UI", system-ui, -apple-system, sans-serif;
+  }
+
+  [data-theme="light"] {
+    --bg-app: #f3f5f9;
+    --bg-rail: #ebeff5;
+    --bg-surface: #ffffff;
+    --bg-surface-2: #f7f9fc;
+    --bg-hover: #eef2f8;
+    --bg-selected: rgba(2, 132, 199, 0.10);
+    --border: rgba(15, 23, 42, 0.09);
+    --border-strong: rgba(15, 23, 42, 0.18);
+    --text-1: #0f172a;
+    --text-2: #475569;
+    --text-3: #7b889c;
+    --accent: #0284c7;
+    --accent-bg: rgba(2, 132, 199, 0.10);
+    --green: #059669;
+    --green-bg: rgba(5, 150, 105, 0.11);
+    --amber: #d97706;
+    --amber-bg: rgba(217, 119, 6, 0.11);
+    --orange: #ea580c;
+    --orange-bg: rgba(234, 88, 12, 0.11);
+    --red: #e11d48;
+    --red-bg: rgba(225, 29, 72, 0.10);
+    --purple: #7c3aed;
+    --purple-bg: rgba(124, 58, 237, 0.10);
+    --shadow: 0 10px 28px rgba(15, 23, 42, 0.12);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; overflow: hidden; font-family: var(--sans); background: var(--bg-app); color: var(--text-1); font-size: 13px; -webkit-font-smoothing: antialiased; }
+  button, input, select { font-family: inherit; font-size: inherit; color: inherit; }
+  button { cursor: pointer; border: none; background: none; }
+  .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+
+  .app { display: grid; grid-template-rows: 46px 1fr; height: 100vh; }
+
+  /* Topbar */
+  .topbar {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 14px; background: var(--bg-rail); border-bottom: 1px solid var(--border);
+    user-select: none; gap: 12px;
+  }
+  .brand { display: flex; align-items: center; gap: 9px; font-weight: 600; letter-spacing: 0.2px; }
+  .brand-logo {
+    width: 24px; height: 24px; border-radius: 7px;
+    background: linear-gradient(135deg, #38bdf8, #818cf8);
+    display: grid; place-items: center; color: #fff; font-weight: 700; font-size: 13px;
+    box-shadow: 0 2px 10px rgba(56, 189, 248, 0.35);
+  }
+  .brand-sub { font-size: 11px; color: var(--text-3); font-weight: 500; padding: 2px 6px; border: 1px solid var(--border); border-radius: 99px; }
+
+  .top-meta { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--text-2); }
+  .pill-status {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 4px 10px; border-radius: 99px; background: var(--bg-surface); border: 1px solid var(--border);
+  }
+  .dot-live { width: 7px; height: 7px; border-radius: 50%; background: var(--green); box-shadow: 0 0 8px var(--green); }
+  .dot-live.v1 { background: var(--accent); box-shadow: 0 0 8px var(--accent); }
+
+  .top-actions { display: flex; align-items: center; gap: 8px; }
+  .btn {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 6px 11px; border-radius: var(--radius-sm); font-size: 12px; font-weight: 500;
+    background: var(--bg-surface); border: 1px solid var(--border); color: var(--text-1);
+    transition: all .15s ease;
+  }
+  .btn:hover { background: var(--bg-hover); border-color: var(--border-strong); }
+  .btn-primary { background: var(--accent); border-color: transparent; color: #06131f; font-weight: 600; }
+  .btn-primary:hover { filter: brightness(1.08); background: var(--accent); }
+  .btn-green { background: var(--green); border-color: transparent; color: #052014; font-weight: 600; }
+  .btn-green:hover { filter: brightness(1.08); background: var(--green); }
+  .btn-danger { background: var(--red-bg); border-color: rgba(244, 63, 94, 0.35); color: var(--red); }
+  .btn-danger:hover { background: rgba(244, 63, 94, 0.22); }
+  .btn-purple { background: var(--purple-bg); border-color: rgba(167, 139, 250, 0.35); color: var(--purple); }
+  .btn-purple:hover { background: rgba(167, 139, 250, 0.22); }
+  .btn-sm { padding: 4px 8px; font-size: 11.5px; }
+  .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+  /* Body */
+  .body { display: grid; grid-template-columns: 206px 1fr; overflow: hidden; position: relative; }
+  .body.drawer-open { grid-template-columns: 206px 1fr 415px; }
+
+  /* Rail */
+  .rail {
+    background: var(--bg-rail); border-right: 1px solid var(--border);
+    display: flex; flex-direction: column; justify-content: space-between; padding: 12px 10px;
+  }
+  .nav-group { display: flex; flex-direction: column; gap: 4px; }
+  .nav-label { font-size: 10.5px; color: var(--text-3); text-transform: uppercase; letter-spacing: 0.7px; padding: 8px 10px 4px; }
+  .nav-item {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 9px 10px; border-radius: 8px; color: var(--text-2); font-weight: 500;
+    transition: all .14s ease; text-align: left; width: 100%;
+  }
+  .nav-item:hover { background: var(--bg-hover); color: var(--text-1); }
+  .nav-item.active { background: var(--accent-bg); color: var(--accent); font-weight: 600; }
+  .nav-item-left { display: flex; align-items: center; gap: 9px; }
+  .nav-badge {
+    font-size: 10.5px; padding: 1px 6px; border-radius: 99px;
+    background: var(--bg-surface-2); color: var(--text-2); font-family: var(--mono);
+  }
+  .nav-item.active .nav-badge { background: rgba(56, 189, 248, 0.2); color: var(--accent); }
+
+  .rail-footer { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--border); padding-top: 10px; }
+  .mode-card {
+    background: var(--bg-surface); border: 1px solid var(--border); border-radius: 8px; padding: 9px 10px;
+  }
+  .mode-card-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; font-size: 12px; font-weight: 600; }
+  .mode-card-desc { font-size: 11px; color: var(--text-3); line-height: 1.45; }
+  .switch {
+    width: 32px; height: 18px; border-radius: 99px; background: var(--bg-hover);
+    border: 1px solid var(--border-strong); position: relative; transition: .15s; flex-shrink: 0;
+  }
+  .switch::after {
+    content: ""; width: 12px; height: 12px; border-radius: 50%; background: var(--text-2);
+    position: absolute; top: 2px; left: 2px; transition: .15s;
+  }
+  .switch.on { background: var(--green-bg); border-color: var(--green); }
+  .switch.on::after { left: 16px; background: var(--green); }
+
+  /* Main */
+  .main { overflow-y: auto; padding: 18px 20px 28px; display: flex; flex-direction: column; gap: 15px; }
+  .main::-webkit-scrollbar, .drawer::-webkit-scrollbar { width: 7px; }
+  .main::-webkit-scrollbar-thumb, .drawer::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 99px; }
+
+  .card {
+    background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 15px 16px;
+  }
+  .card-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; gap: 10px; flex-wrap: wrap; }
+  .card-title { font-size: 14px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+  .card-sub { font-size: 12px; color: var(--text-3); font-weight: 400; }
+
+  /* Risk Badges */
+  .risk-pill {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 2px 8px; border-radius: 99px; font-size: 11px; font-weight: 600; white-space: nowrap;
+  }
+  .risk-safe { background: var(--green-bg); color: var(--green); }
+  .risk-command { background: var(--amber-bg); color: var(--amber); }
+  .risk-migrate { background: var(--orange-bg); color: var(--orange); }
+  .risk-forbidden { background: var(--red-bg); color: var(--red); }
+  .risk-unknown { background: var(--purple-bg); color: var(--purple); }
+  .risk-folder { background: var(--bg-surface-2); color: var(--text-3); }
+  .risk-dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; flex-shrink: 0; }
+  .dot-safe { background: var(--green); }
+  .dot-command { background: var(--amber); }
+  .dot-migrate { background: var(--orange); }
+  .dot-forbidden { background: var(--red); }
+  .dot-unknown { background: var(--purple); }
+
+  /* Ledger Hero */
+  .ledger-grid { display: grid; grid-template-columns: 1fr 240px; gap: 18px; align-items: center; }
+  .ledger-nums { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
+  .ledger-big { font-size: 24px; font-weight: 700; letter-spacing: -0.5px; }
+  .ledger-big span { font-size: 13px; color: var(--text-3); font-weight: 500; }
+  .delta-tag { font-size: 12px; padding: 2px 8px; border-radius: 6px; font-weight: 600; }
+  .delta-up { background: var(--red-bg); color: var(--red); }
+  .delta-down { background: var(--green-bg); color: var(--green); }
+
+  .seg-bar { height: 12px; border-radius: 99px; overflow: hidden; display: flex; background: var(--bg-surface-2); border: 1px solid var(--border); }
+  .seg-files { background: linear-gradient(90deg, #38bdf8, #60a5fa); transition: width .35s ease; }
+  .seg-staged { background: repeating-linear-gradient(-45deg, #10b981, #10b981 5px, #059669 5px, #059669 10px); transition: width .35s ease; }
+  .seg-ghost { background: repeating-linear-gradient(45deg, #f59e0b, #f59e0b 6px, #d97706 6px, #d97706 12px); transition: width .35s ease; }
+  .seg-free { background: transparent; flex: 1; }
+
+  .seg-legend { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 10px; font-size: 12px; color: var(--text-2); }
+  .legend-item { display: inline-flex; align-items: center; gap: 6px; }
+  .swatch { width: 9px; height: 9px; border-radius: 3px; }
+
+  .ghost-box {
+    margin-top: 12px; padding: 10px 12px; border-radius: 8px;
+    background: var(--bg-surface-2); border: 1px dashed rgba(245, 158, 11, 0.35);
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px;
+  }
+  .ghost-item { display: flex; flex-direction: column; gap: 2px; cursor: pointer; padding: 6px 8px; border-radius: 6px; transition: .12s; }
+  .ghost-item:hover { background: var(--bg-hover); }
+  .ghost-item-name { font-size: 11.5px; color: var(--text-2); }
+  .ghost-item-val { font-size: 13px; font-weight: 600; color: var(--amber); }
+
+  .spark-box { background: var(--bg-surface-2); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; }
+  .spark-head { display: flex; justify-content: space-between; font-size: 11px; color: var(--text-3); margin-bottom: 6px; }
+
+  /* Home 2-Col */
+  .home-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 1120px) { .home-cols, .ledger-grid { grid-template-columns: 1fr; } }
+
+  .list-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 9px 10px; border-radius: 8px; border: 1px solid transparent;
+    transition: all .12s ease; cursor: pointer;
+  }
+  .list-row:hover { background: var(--bg-hover); border-color: var(--border); }
+  .list-row.selected { background: var(--bg-selected); border-color: rgba(56, 189, 248, 0.4); }
+  .row-chk { accent-color: var(--green); width: 15px; height: 15px; cursor: pointer; flex-shrink: 0; }
+  .row-main { min-width: 0; flex: 1; }
+  .row-title { font-weight: 600; font-size: 13px; display: flex; align-items: center; gap: 7px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row-path { font-size: 11px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+  .row-right { text-align: right; flex-shrink: 0; display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
+  .row-size { font-weight: 600; font-size: 13px; }
+
+  /* Batch Bar */
+  .batch-bar {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 9px 14px; border-radius: 9px;
+    background: var(--green-bg); border: 1px solid rgba(16, 185, 129, 0.4);
+  }
+
+  /* Explorer Toolbar */
+  .toolbar {
+    display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;
+    background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 12px;
+  }
+  .seg-ctrl {
+    display: inline-flex; background: var(--bg-surface-2); border: 1px solid var(--border);
+    border-radius: 7px; padding: 2px; gap: 2px;
+  }
+  .seg-btn { padding: 5px 11px; border-radius: 5px; font-size: 12px; font-weight: 500; color: var(--text-2); }
+  .seg-btn.active { background: var(--accent); color: #06131f; font-weight: 600; }
+
+  .diff-pickers { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-2); }
+  .select {
+    background: var(--bg-surface-2); border: 1px solid var(--border); border-radius: 6px;
+    padding: 5px 8px; font-size: 12px; color: var(--text-1); outline: none;
+  }
+  .search-box, .text-input {
+    background: var(--bg-surface-2); border: 1px solid var(--border); border-radius: 6px;
+    padding: 5px 10px; font-size: 12px; outline: none;
+  }
+  .search-box { width: 185px; }
+  .search-box:focus, .text-input:focus { border-color: var(--accent); }
+
+  .chips { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .chip {
+    padding: 4px 9px; border-radius: 99px; font-size: 11.5px; color: var(--text-2);
+    background: var(--bg-surface); border: 1px solid var(--border); transition: .12s;
+  }
+  .chip:hover { border-color: var(--border-strong); color: var(--text-1); }
+  .chip.active { background: var(--accent-bg); border-color: var(--accent); color: var(--accent); font-weight: 600; }
+
+  /* AI Banner */
+  .ai-banner {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 10px 14px; border-radius: 9px;
+    background: linear-gradient(90deg, rgba(167, 139, 250, 0.14), rgba(56, 189, 248, 0.10));
+    border: 1px solid rgba(167, 139, 250, 0.35);
+  }
+
+  /* Treemap */
+  .treemap {
+    display: grid; grid-template-columns: repeat(12, 1fr); grid-auto-rows: 46px; gap: 4px;
+    background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 8px;
+  }
+  .tm-cell {
+    border-radius: 6px; padding: 6px 8px; overflow: hidden; cursor: pointer;
+    display: flex; flex-direction: column; justify-content: space-between;
+    border: 1px solid rgba(255,255,255,0.1); transition: transform .12s, filter .12s;
+  }
+  .tm-cell:hover { filter: brightness(1.15); transform: translateY(-1px); }
+  .tm-name { font-size: 11.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tm-val { font-size: 11px; opacity: 0.9; font-family: var(--mono); }
+
+  /* Real Expandable Tree Table */
+  .tree-wrap { background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+  .tree-head, .tree-row {
+    display: grid; grid-template-columns: 26px minmax(230px, 1.8fr) 155px 92px 115px 96px 74px;
+    align-items: center; padding: 8px 12px; gap: 8px;
+  }
+  .tree-head {
+    background: var(--bg-surface-2); border-bottom: 1px solid var(--border);
+    font-size: 11px; color: var(--text-3); font-weight: 600; text-transform: uppercase; letter-spacing: 0.4px;
+  }
+  .tree-row { border-bottom: 1px solid var(--border); cursor: pointer; transition: .1s; }
+  .tree-row:last-child { border-bottom: none; }
+  .tree-row:hover { background: var(--bg-hover); }
+  .tree-row.selected { background: var(--bg-selected); }
+  .tree-row.group-row { background: rgba(255,255,255,0.015); }
+  [data-theme="light"] .tree-row.group-row { background: rgba(15,23,42,0.018); }
+  .tree-name-cell { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .twist {
+    width: 18px; height: 18px; display: inline-grid; place-items: center; color: var(--text-2);
+    font-size: 10px; border-radius: 4px; flex-shrink: 0; transition: transform .12s;
+  }
+  .twist:hover { background: var(--bg-surface-2); color: var(--text-1); }
+  .twist.open { transform: rotate(90deg); }
+  .tree-path-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
+  .size-bar-wrap { display: flex; flex-direction: column; gap: 3px; }
+  .mini-bar { height: 4px; border-radius: 99px; background: var(--bg-surface-2); overflow: hidden; }
+  .mini-bar-fill { height: 100%; border-radius: 99px; background: var(--accent); }
+
+  /* Governance */
+  .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); margin-bottom: 14px; }
+  .tab { padding: 8px 14px; font-size: 13px; font-weight: 500; color: var(--text-2); border-bottom: 2px solid transparent; margin-bottom: -1px; }
+  .tab:hover { color: var(--text-1); }
+  .tab.active { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+
+  .gov-table { width: 100%; border-collapse: collapse; }
+  .gov-table th { text-align: left; font-size: 11px; color: var(--text-3); padding: 8px 10px; border-bottom: 1px solid var(--border); }
+  .gov-table td { padding: 10px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+  .gov-table tr:last-child td { border-bottom: none; }
+
+  .q-mode-bar {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    padding: 10px 12px; border-radius: 8px; background: var(--bg-surface-2); border: 1px solid var(--border); margin-bottom: 12px;
+  }
+
+  /* Drawer */
+  .drawer {
+    background: var(--bg-rail); border-left: 1px solid var(--border);
+    display: none; flex-direction: column; overflow-y: auto; padding: 16px; gap: 14px;
+  }
+  .body.drawer-open .drawer { display: flex; }
+  .drawer-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+  .drawer-title { font-size: 15px; font-weight: 700; line-height: 1.3; }
+  .drawer-path { font-size: 11.5px; color: var(--text-3); word-break: break-all; margin-top: 4px; }
+  .close-btn { width: 26px; height: 26px; border-radius: 6px; display: grid; place-items: center; color: var(--text-2); }
+  .close-btn:hover { background: var(--bg-hover); color: var(--text-1); }
+
+  .step-block {
+    background: var(--bg-surface); border: 1px solid var(--border); border-radius: 9px; padding: 12px 13px;
+    display: flex; flex-direction: column; gap: 9px;
+  }
+  .step-label {
+    font-size: 11px; font-weight: 700; color: var(--text-3); text-transform: uppercase; letter-spacing: 0.6px;
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .info-box { font-size: 12.5px; color: var(--text-2); line-height: 1.55; }
+  .code-preview {
+    background: var(--bg-app); border: 1px solid var(--border); border-radius: 6px;
+    padding: 8px 10px; font-family: var(--mono); font-size: 11.5px; color: var(--accent);
+    white-space: pre-wrap; word-break: break-all;
+  }
+  .warn-box {
+    background: var(--red-bg); border: 1px solid rgba(244, 63, 94, 0.35); border-radius: 7px;
+    padding: 9px 11px; color: var(--red); font-size: 12px; line-height: 1.5;
+  }
+  .proc-box {
+    background: var(--amber-bg); border: 1px solid rgba(245, 158, 11, 0.35); border-radius: 7px;
+    padding: 8px 10px; color: var(--amber); font-size: 12px; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  }
+  .check-row {
+    display: flex; align-items: flex-start; gap: 8px; padding: 8px 10px;
+    background: var(--green-bg); border: 1px solid rgba(16, 185, 129, 0.3); border-radius: 7px;
+    font-size: 12px; color: var(--text-1); cursor: pointer;
+  }
+  .check-row input { margin-top: 2px; accent-color: var(--green); }
+
+  .action-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+  .action-tab { padding: 5px 10px; border-radius: 6px; font-size: 12px; background: var(--bg-surface-2); border: 1px solid var(--border); color: var(--text-2); }
+  .action-tab.active { background: var(--accent-bg); border-color: var(--accent); color: var(--accent); font-weight: 600; }
+
+  .progress-log {
+    background: var(--bg-app); border: 1px solid var(--border); border-radius: 7px;
+    padding: 9px 10px; font-family: var(--mono); font-size: 11px; color: var(--text-2);
+    display: flex; flex-direction: column; gap: 4px;
+  }
+  .log-ok { color: var(--green); }
+
+  /* Modal */
+  .modal-backdrop {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.62); backdrop-filter: blur(4px);
+    display: none; place-items: center; z-index: 50; padding: 20px;
+  }
+  .modal-backdrop.open { display: grid; }
+  .modal {
+    width: 100%; max-width: 620px; background: var(--bg-surface); border: 1px solid var(--border-strong);
+    border-radius: 12px; box-shadow: var(--shadow); overflow: hidden; display: flex; flex-direction: column;
+  }
+  .modal-head { padding: 14px 16px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; font-weight: 600; font-size: 14px; }
+  .modal-body { padding: 16px; display: flex; flex-direction: column; gap: 12px; max-height: 70vh; overflow-y: auto; }
+  .modal-foot { padding: 12px 16px; border-top: 1px solid var(--border); display: flex; justify-content: flex-end; gap: 8px; background: var(--bg-surface-2); }
+
+  /* Toast */
+  .toast-wrap { position: fixed; bottom: 18px; right: 20px; z-index: 60; display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
+  .toast {
+    background: var(--bg-surface-2); border: 1px solid var(--border-strong); color: var(--text-1);
+    padding: 10px 14px; border-radius: 8px; box-shadow: var(--shadow); font-size: 12.5px;
+    display: flex; align-items: center; gap: 8px; animation: slideIn .18s ease;
+  }
+  @keyframes slideIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+  .empty-state { padding: 32px; text-align: center; color: var(--text-3); font-size: 12.5px; }
+</style>
+</head>
+<body>
+<div class="app">
+  <!-- Top Bar -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-logo">D</div>
+      <span>DiskPulse</span>
+      <span class="brand-sub">评审优化版 · V1 / V1.5</span>
+    </div>
+
+    <div class="top-meta">
+      <div class="pill-status">
+        <span class="dot-live v1" id="modeDot"></span>
+        <span class="mono" id="volumeStats">C:\ NTFS · 扫描 1.8s · 842,190 文件</span>
+      </div>
+      <div class="pill-status" id="snapshotBadge"></div>
+    </div>
+
+    <div class="top-actions">
+      <button class="btn" id="btnRescan" title="通过按需提权 Helper 模拟 NTFS $MFT 秒级扫描">⚡ MFT 秒扫</button>
+      <button class="btn" id="btnTakeSnap" title="保存当前磁盘树轻量快照并可自定义标签">📸 拍快照</button>
+      <button class="btn" id="btnTheme" title="切换暗色/亮色主题">🌓 主题</button>
+    </div>
+  </header>
+
+  <!-- Body -->
+  <div class="body" id="appBody">
+    <aside class="rail">
+      <div>
+        <div class="nav-label">核心工作台</div>
+        <div class="nav-group">
+          <button class="nav-item active" data-view="home">
+            <span class="nav-item-left"><span>🎯</span><span>概览雷达</span></span>
+            <span class="nav-badge" id="navQuickCount">0</span>
+          </button>
+          <button class="nav-item" data-view="explorer">
+            <span class="nav-item-left"><span>🗂️</span><span>空间探索</span></span>
+            <span class="nav-badge">Diff</span>
+          </button>
+          <button class="nav-item" data-view="governance">
+            <span class="nav-item-left"><span>🛡️</span><span>治理与安全网</span></span>
+            <span class="nav-badge" id="navGovCount">0</span>
+          </button>
+        </div>
+
+        <div class="nav-label" style="margin-top: 12px;">快捷视图</div>
+        <div class="nav-group">
+          <button class="nav-item" id="quickDiffJump">
+            <span class="nav-item-left"><span>📈</span><span>查看 3 天净增 Diff</span></span>
+          </button>
+          <button class="nav-item" id="quickUnknownJump">
+            <span class="nav-item-left"><span>✨</span><span>未知大户 AI 诊断</span></span>
+            <span class="nav-badge" id="navUnknownCount">0</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="rail-footer">
+        <div class="mode-card">
+          <div class="mode-card-head">
+            <span id="serviceTitle">V1 便携 Helper</span>
+            <button class="switch" id="serviceSwitch" title="切换预览 V1.5 Everything 式后台哨兵模式"></button>
+          </div>
+          <div class="mode-card-desc" id="serviceDesc">
+            UI 永远普通权限运行，仅扫 MFT/执行剧本时按需拉起提权 Helper，零常驻。开启预览 V1.5 哨兵模式。
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <main class="main" id="mainArea"></main>
+    <aside class="drawer" id="inspectorDrawer"></aside>
+  </div>
+</div>
+
+<!-- Modal -->
+<div class="modal-backdrop" id="modalBackdrop">
+  <div class="modal" id="modalBox"></div>
+</div>
+
+<!-- Toasts -->
+<div class="toast-wrap" id="toastWrap"></div>
+
+<script>
+(() => {
+  const TOTAL_DISK_GB = 512.0;
+
+  const state = {
+    view: 'home',
+    explorerMode: 'stock', // stock | diff
+    explorerFilter: 'all',
+    searchQuery: '',
+    showTreemap: true,
+    showGhostDetail: true,
+    govTab: 'env', // env | junction | quarantine
+    quarantineMode: 'cross_drive', // cross_drive (D:\.DiskPulseQuarantine, frees C: immediately) | same_drive (C:\ staged until purged)
+    selectedId: null,
+    selectedActionIdx: 0,
+    batchChecked: new Set(),
+    expandedDirs: new Set(['C:\\', 'C:\\Users\\Alice', 'C:\\Users\\Alice\\AppData\\Local', 'C:\\Users\\Alice\\AppData\\Roaming', 'C:\\Windows']),
+    serviceModeV15: false,
+    baseSnapId: 'snap-1',
+    snapshots: [
+      { id: 'snap-0', label: '2026-11-30 · 清理 Docker 后', date: '11-30', usedGb: 326.8 },
+      { id: 'snap-1', label: '2026-12-04 · 安装 MCP 工具前', date: '12-04', usedGb: 333.3 },
+      { id: 'snap-2', label: '2026-12-06 · 跑本地模型测试', date: '12-06', usedGb: 345.1 }
+    ],
+    ghostItems: [
+      { id: 'ghost-vss', name: 'VSS 系统还原点 (System Volume Information)', gb: 24.6, targetItemId: 'item-vss' },
+      { id: 'ghost-wsl', name: 'WSL2 / Docker ext4.vhdx 稀疏虚胖', gb: 21.8, targetItemId: 'item-docker' },
+      { id: 'ghost-hiber', name: '休眠文件 (hiberfil.sys)', gb: 16.0, targetItemId: 'item-hiber' },
+      { id: 'ghost-driver', name: 'DriverStore 旧版显卡驱动包', gb: 4.2, targetItemId: 'item-driver' },
+      { id: 'ghost-edb', name: 'Windows Search 索引库 (Windows.edb)', gb: 1.9, targetItemId: 'item-edb' }
+    ],
+    items: [
+      {
+        id: 'item-docker',
+        treePath: ['C:\\', 'C:\\Users\\Alice', 'C:\\Users\\Alice\\AppData\\Local'],
+        parent: 'C:\\Users\\Alice\\AppData\\Local',
+        name: 'Docker\\wsl\\disk\\docker_data.vhdx',
+        fullPath: 'C:\\Users\\Alice\\AppData\\Local\\Docker\\wsl\\disk\\docker_data.vhdx',
+        identity: 'Docker Desktop WSL2 虚拟磁盘',
+        source: '规则库命中',
+        category: 'ai_dev',
+        risk: 'command',
+        sizeGb: 46.8,
+        deltaGb: 9.2,
+        reclaimGb: 21.8,
+        cleaned: false,
+        runningProcess: 'Docker Desktop.exe / vmmemWSL',
+        explain: 'WSL2 的 ext4.vhdx 只自动扩容、删镜像后不缩容，当前约 21.8 GB 为已删数据残留空洞。严禁对 WSL 目录强建 Junction！',
+        impact: '调用全版本 Windows（含 Win11 家庭版）内置 virtdisk.dll 无损压缩，保留所有镜像与容器；期间需短暂停止 WSL。',
+        actions: [
+          {
+            type: 'command',
+            label: '原生 virtdisk.dll 无损压缩 VHDX（全版本通用）',
+            reversible: '无损操作（不删任何容器与镜像）',
+            cmd: '1. wsl --shutdown\n2. Win32 virtdisk.dll::OpenVirtualDisk + CompactVirtualDisk (Home/Pro 通用)\n   [兜底: diskpart -> attach vdisk readonly -> compact vdisk]',
+            reclaim: 21.8
+          },
+          {
+            type: 'native_move',
+            label: 'WSL 原生迁移到 D:\\DockerData（非 Junction）',
+            reversible: '可随时通过 wsl --manage 迁回',
+            cmd: 'wsl --shutdown\nwsl --manage docker-desktop-data --move D:\\DockerData',
+            targetPath: 'D:\\DockerData',
+            reclaim: 46.8
+          }
+        ]
+      },
+      {
+        id: 'item-uv',
+        treePath: ['C:\\', 'C:\\Users\\Alice', 'C:\\Users\\Alice\\AppData\\Local'],
+        parent: 'C:\\Users\\Alice\\AppData\\Local',
+        name: 'uv\\cache',
+        fullPath: 'C:\\Users\\Alice\\AppData\\Local\\uv\\cache',
+        identity: 'Python uv / uvx 包缓存',
+        source: '规则库命中',
+        category: 'ai_dev',
+        risk: 'safe',
+        sizeGb: 11.4,
+        deltaGb: 4.6,
+        reclaimGb: 10.2,
+        cleaned: false,
+        runningProcess: null,
+        explain: 'AI 编程工具与 MCP（uvx）下载并长期累积的 Python wheel 与解压包缓存。',
+        impact: '清空不影响已有虚拟环境，仅在下次安装新包时重新拉取。',
+        envRedirect: { envVar: 'UV_CACHE_DIR', target: 'D:\\DevCache\\uv', done: false },
+        actions: [
+          { type: 'command', label: 'uv cache prune 官方精准裁剪', reversible: '纯缓存，可自动重建', cmd: 'uv cache prune', reclaim: 10.2 },
+          { type: 'quarantine', label: '移入隔离区（7天观察期）', reversible: '可从隔离区一键恢复', cmd: 'Quarantine("%LOCALAPPDATA%\\uv\\cache")', reclaim: 11.4 }
+        ]
+      },
+      {
+        id: 'item-ollama',
+        treePath: ['C:\\', 'C:\\Users\\Alice'],
+        parent: 'C:\\Users\\Alice',
+        name: '.ollama\\models',
+        fullPath: 'C:\\Users\\Alice\\.ollama\\models',
+        identity: 'Ollama 本地大模型权重库',
+        source: '规则库 + AI 权重指纹',
+        category: 'ai_dev',
+        risk: 'migrate',
+        sizeGb: 28.5,
+        deltaGb: 2.1,
+        reclaimGb: 28.5,
+        cleaned: false,
+        runningProcess: 'ollama.exe',
+        explain: '存放本地 GGUF / safetensors 模型权重（99.4% 为大模型二进制块），不建议直接删除。',
+        impact: '推荐采用“环境变量 OLLAMA_MODELS + 数据平移”（或事务性 Junction 搬家），零损耗释放 28.5 GB 且模型立即可用。',
+        envRedirect: { envVar: 'OLLAMA_MODELS', target: 'D:\\AIModels\\ollama', done: false },
+        actions: [
+          {
+            type: 'migrate',
+            label: '事务性无损搬家到 D:\\AIModels\\ollama + Junction',
+            reversible: '写入搬家台账，随时一键迁回 C 盘',
+            cmd: '1. RestartManager 检测并停止 ollama.exe\n2. 复制 + SHA-256 校验 -> D:\\AIModels\\ollama\n3. 原子改名原目录并建 NTFS Junction (IO_REPARSE_TAG_MOUNT_POINT)',
+            targetPath: 'D:\\AIModels\\ollama',
+            reclaim: 28.5
+          }
+        ]
+      },
+      {
+        id: 'item-cursor',
+        treePath: ['C:\\', 'C:\\Users\\Alice', 'C:\\Users\\Alice\\AppData\\Roaming'],
+        parent: 'C:\\Users\\Alice\\AppData\\Roaming',
+        name: 'Cursor\\Cache & WebStorage',
+        fullPath: 'C:\\Users\\Alice\\AppData\\Roaming\\Cursor\\Cache',
+        identity: 'Cursor AI 编辑器 Chromium 缓存',
+        source: '规则库 + Electron 通用指纹',
+        category: 'ai_dev',
+        risk: 'safe',
+        sizeGb: 8.9,
+        deltaGb: 2.8,
+        reclaimGb: 7.4,
+        cleaned: false,
+        runningProcess: 'Cursor.exe',
+        explain: '命中 Electron 通用缓存指纹（Cache_Data / Code Cache / GPUCache / WebStorage），严格避开 User/settings.json 与登录状态。',
+        impact: '不影响扩展、配置与历史对话，下次启动重建基础缓存。',
+        actions: [
+          { type: 'quarantine', label: '精准将缓存子目录移入隔离区', reversible: '观察期 7 天，随时可原位恢复', cmd: 'Quarantine: Cache_Data, Code Cache, GPUCache, Logs', reclaim: 7.4 }
+        ]
+      },
+      {
+        id: 'item-playwright',
+        treePath: ['C:\\', 'C:\\Users\\Alice', 'C:\\Users\\Alice\\AppData\\Local'],
+        parent: 'C:\\Users\\Alice\\AppData\\Local',
+        name: 'ms-playwright',
+        fullPath: 'C:\\Users\\Alice\\AppData\\Local\\ms-playwright',
+        identity: 'Playwright 多版本无头浏览器',
+        source: '规则库命中',
+        category: 'ai_dev',
+        risk: 'safe',
+        sizeGb: 5.2,
+        deltaGb: 1.1,
+        reclaimGb: 3.9,
+        cleaned: false,
+        runningProcess: null,
+        explain: 'Playwright 每次版本升级会遗留历史 Chromium/Firefox/WebKit 内核，当前共存 4 个旧版本。',
+        impact: '保留最新 1 版、清理 3 个旧版不影响当前自动化脚本运行。',
+        envRedirect: { envVar: 'PLAYWRIGHT_BROWSERS_PATH', target: 'D:\\DevCache\\ms-playwright', done: false },
+        actions: [
+          { type: 'quarantine', label: '保留最新版，旧内核移入隔离区', reversible: '可一键恢复或重新安装', cmd: 'Quarantine: chromium-1124, chromium-1140, firefox-1465', reclaim: 3.9 }
+        ]
+      },
+      {
+        id: 'item-orphan-adobe',
+        treePath: ['C:\\', 'C:\\Users\\Alice', 'C:\\Users\\Alice\\AppData\\Local'],
+        parent: 'C:\\Users\\Alice\\AppData\\Local',
+        name: 'Adobe\\Common\\Media Cache Files',
+        fullPath: 'C:\\Users\\Alice\\AppData\\Local\\Adobe\\Common\\Media Cache Files',
+        identity: '疑似已卸载软件残留 (Premiere)',
+        source: '卸载表交叉检测',
+        category: 'orphan',
+        risk: 'safe',
+        sizeGb: 6.4,
+        deltaGb: 0.0,
+        reclaimGb: 6.4,
+        cleaned: false,
+        runningProcess: null,
+        explain: '已安装程序表中未发现 Adobe Premiere，且该目录 118 天未改动，99% 为 .cfa / .pek 媒体缓存。',
+        impact: '极低风险，移入隔离区观察后可彻底释放。',
+        actions: [
+          { type: 'quarantine', label: '移入隔离区观察', reversible: '随时一键还原', cmd: 'Quarantine: "%LOCALAPPDATA%\\Adobe\\Common\\Media Cache Files"', reclaim: 6.4 }
+        ]
+      },
+      {
+        id: 'item-unknown-1',
+        treePath: ['C:\\', 'C:\\Users\\Alice', 'C:\\Users\\Alice\\AppData\\Local'],
+        parent: 'C:\\Users\\Alice\\AppData\\Local',
+        name: 'open-agent-sandbox\\blobs',
+        fullPath: 'C:\\Users\\Alice\\AppData\\Local\\open-agent-sandbox\\blobs',
+        identity: '未识别目录（规则未命中）',
+        source: '本地结构画像',
+        category: 'unknown',
+        risk: 'unknown',
+        sizeGb: 3.4,
+        deltaGb: 0.7,
+        reclaimGb: 3.4,
+        cleaned: false,
+        runningProcess: null,
+        heuristic: { exts: ['.tar.zst (62%)', '.log (24%)', '.sqlite (14%)'], lastMod: '18 分钟前', files: '1,428 个文件', signer: '未签名 CLI 工具' },
+        aiEvaluated: false,
+        explain: '尚未命中本地规则库。可先看本地扩展名画像，或点击「AI 脱敏鉴定」识别其用途与处理建议。',
+        impact: '未知目录默认禁止一键直删，仅允许 AI 解释后保守移入隔离区。',
+        actions: [
+          { type: 'quarantine', label: '保守移入隔离区观察', reversible: '7天观察期，异常随时还原', cmd: 'Quarantine: "%LOCALAPPDATA%\\open-agent-sandbox\\blobs"', reclaim: 3.4 }
+        ]
+      },
+      {
+        id: 'item-unknown-2',
+        treePath: ['C:\\', 'C:\\Users\\Alice', 'C:\\Users\\Alice\\AppData\\Roaming'],
+        parent: 'C:\\Users\\Alice\\AppData\\Roaming',
+        name: 'bytedance-studio-tmp\\renders',
+        fullPath: 'C:\\Users\\Alice\\AppData\\Roaming\\bytedance-studio-tmp\\renders',
+        identity: '未识别目录（规则未命中）',
+        source: '本地结构画像',
+        category: 'unknown',
+        risk: 'unknown',
+        sizeGb: 1.4,
+        deltaGb: 0.4,
+        reclaimGb: 1.4,
+        cleaned: false,
+        runningProcess: null,
+        heuristic: { exts: ['.mp4.tmp (88%)', '.png (10%)', '.json (2%)'], lastMod: '2 天前', files: '312 个文件', signer: 'ByteDance Inc.' },
+        aiEvaluated: false,
+        explain: '尚未命中本地规则库，但本地画像显示 88% 为 .mp4.tmp 临时渲染碎片。',
+        impact: '建议 AI 鉴定确认后移入隔离区。',
+        actions: [
+          { type: 'quarantine', label: '移入隔离区观察', reversible: '7天可还原', cmd: 'Quarantine: "%APPDATA%\\bytedance-studio-tmp\\renders"', reclaim: 1.4 }
+        ]
+      },
+      {
+        id: 'item-vss',
+        treePath: ['C:\\'],
+        parent: 'C:\\',
+        name: 'System Volume Information (VSS 还原点)',
+        fullPath: 'C:\\System Volume Information',
+        identity: 'Windows 卷影副本与系统还原点',
+        source: '幽灵空间对账引擎',
+        category: 'system',
+        risk: 'command',
+        sizeGb: 24.6,
+        deltaGb: 0.0,
+        reclaimGb: 16.0,
+        cleaned: false,
+        runningProcess: null,
+        explain: '系统还原点当前配额为 15%（约 76GB），已静默占用 24.6 GB，普通工具常漏算。',
+        impact: '收敛最大配额至 5% 并裁剪旧还原点，既保留安全网又释放 16 GB。',
+        actions: [
+          { type: 'command', label: '保留最新还原点并将上限缩至 5%', reversible: '系统自动维护新还原点', cmd: 'vssadmin resize shadowstorage /for=C: /on=C: /maxsize=5%', reclaim: 16.0 }
+        ]
+      },
+      {
+        id: 'item-hiber',
+        treePath: ['C:\\'],
+        parent: 'C:\\',
+        name: 'hiberfil.sys',
+        fullPath: 'C:\\hiberfil.sys',
+        identity: 'Windows 休眠镜像文件',
+        source: '系统根文件检测',
+        category: 'system',
+        risk: 'command',
+        sizeGb: 16.0,
+        deltaGb: 0.0,
+        reclaimGb: 16.0,
+        cleaned: false,
+        runningProcess: null,
+        explain: '用于“休眠”和“快速启动”，体积接近物理内存大小。台式机可安全关闭。',
+        impact: '关闭后立即释放 16 GB；随时可用 powercfg -h on 恢复。',
+        actions: [
+          { type: 'command', label: '关闭休眠释放全部空间', reversible: 'powercfg -h on 即可恢复', cmd: 'powercfg -h off', reclaim: 16.0 }
+        ]
+      },
+      {
+        id: 'item-driver',
+        treePath: ['C:\\', 'C:\\Windows'],
+        parent: 'C:\\Windows',
+        name: 'System32\\DriverStore (旧驱动包)',
+        fullPath: 'C:\\Windows\\System32\\DriverStore\\FileRepository',
+        identity: '多代 NVIDIA / 硬件旧版驱动包',
+        source: '系统驱动仓库解析',
+        category: 'system',
+        risk: 'command',
+        sizeGb: 6.1,
+        deltaGb: 0.9,
+        reclaimGb: 4.2,
+        cleaned: false,
+        runningProcess: null,
+        explain: '检测到 5 个未绑定任何设备的过期旧版显卡驱动包，严禁直接删目录。',
+        impact: '调用 pnputil 仅删除未使用的旧包，不影响当前显卡驱动。',
+        actions: [
+          { type: 'command', label: 'pnputil 安全卸载 5 个旧驱动包', reversible: '官方驱动管理接口，零破坏', cmd: 'pnputil /delete-driver oem42.inf oem51.inf oem63.inf oem71.inf oem84.inf', reclaim: 4.2 }
+        ]
+      },
+      {
+        id: 'item-edb',
+        treePath: ['C:\\', 'C:\\ProgramData'],
+        parent: 'C:\\ProgramData',
+        name: 'Microsoft\\Search\\Windows.edb',
+        fullPath: 'C:\\ProgramData\\Microsoft\\Search\\Data\\Applications\\Windows\\Windows.edb',
+        identity: 'Windows Search 全文索引库',
+        source: '系统组件规则',
+        category: 'system',
+        risk: 'command',
+        sizeGb: 1.9,
+        deltaGb: 0.2,
+        reclaimGb: 1.4,
+        cleaned: false,
+        runningProcess: 'SearchIndexer.exe',
+        explain: '系统搜索索引数据库，膨胀后可停服务重建精简索引。',
+        impact: '重建期间 Windows 搜索短暂不可用，几分钟后自动恢复。',
+        actions: [
+          { type: 'command', label: '重启服务并重建精简索引', reversible: '系统自动重建', cmd: 'net stop WSearch && del Windows.edb && net start WSearch', reclaim: 1.4 }
+        ]
+      },
+      {
+        id: 'item-winsxs',
+        treePath: ['C:\\', 'C:\\Windows'],
+        parent: 'C:\\Windows',
+        name: 'WinSxS (系统组件库 · 含硬链接)',
+        fullPath: 'C:\\Windows\\WinSxS',
+        identity: 'Windows 核心系统组件存储',
+        source: '系统核心保护黑名单',
+        category: 'system',
+        risk: 'forbidden',
+        sizeGb: 14.8,
+        deltaGb: 0.3,
+        reclaimGb: 2.1,
+        cleaned: false,
+        runningProcess: null,
+        explain: 'Windows 更新与系统组件核心目录（其中约 7.2 GB 为 NTFS 硬链接共享，已从总账按 FRN 去重）。严禁手动删除！',
+        impact: '安全护栏已锁定删除；仅允许调用官方 DISM 清理过期更新组件。',
+        actions: [
+          { type: 'command', label: '仅限官方 DISM 清理过期组件', reversible: '微软官方支持机制', cmd: 'Dism.exe /online /Cleanup-Image /StartComponentCleanup', reclaim: 2.1 }
+        ]
+      },
+      {
+        id: 'item-sys32',
+        treePath: ['C:\\', 'C:\\Windows'],
+        parent: 'C:\\Windows',
+        name: 'System32',
+        fullPath: 'C:\\Windows\\System32',
+        identity: 'Windows 操作系统核心',
+        source: '系统核心保护黑名单',
+        category: 'system',
+        risk: 'forbidden',
+        sizeGb: 8.6,
+        deltaGb: 0.0,
+        reclaimGb: 0.0,
+        cleaned: false,
+        runningProcess: null,
+        explain: '操作系统核心运行库与内核文件，受引擎层硬编码黑名单保护，任何路径（含 AI 建议）均禁止删除或搬家。',
+        impact: '只读展示，禁止操作。',
+        actions: []
+      }
+    ],
+    envRules: [
+      { id: 'env-uv', tool: 'Python uv / uvx', envVar: 'UV_CACHE_DIR', current: 'C:\\Users\\Alice\\AppData\\Local\\uv\\cache', target: 'D:\\DevCache\\uv', redirected: false },
+      { id: 'env-ollama', tool: 'Ollama 本地模型', envVar: 'OLLAMA_MODELS', current: 'C:\\Users\\Alice\\.ollama\\models', target: 'D:\\AIModels\\ollama', redirected: false },
+      { id: 'env-hf', tool: 'Hugging Face Hub', envVar: 'HF_HOME', current: 'C:\\Users\\Alice\\.cache\\huggingface', target: 'D:\\AIModels\\huggingface', redirected: false },
+      { id: 'env-pw', tool: 'Playwright 浏览器', envVar: 'PLAYWRIGHT_BROWSERS_PATH', current: 'C:\\Users\\Alice\\AppData\\Local\\ms-playwright', target: 'D:\\DevCache\\ms-playwright', redirected: false },
+      { id: 'env-npm', tool: 'npm / pnpm Store', envVar: 'NPM_CONFIG_CACHE', current: 'D:\\DevCache\\npm-cache', target: 'D:\\DevCache\\npm-cache', redirected: true }
+    ],
+    junctions: [
+      { id: 'j-wechat', name: '微信附件缓存 (WeChat Files)', source: 'C:\\Users\\Alice\\Documents\\WeChat Files', target: 'D:\\AppDataLink\\WeChat Files', sizeGb: 34.2, createdAt: '2026-11-20', status: '健康 · D:\\ 在线' }
+    ],
+    quarantine: [
+      { id: 'q-1', name: 'npm 历史旧缓存 (_cacache)', origPath: 'C:\\Users\\Alice\\AppData\\Local\\npm-cache', sizeGb: 2.3, movedAt: '2026-12-05 21:14', expireDays: 5, location: 'cross_drive' }
+    ],
+    auditLogs: [
+      { time: '12-05 21:14', action: '跨盘隔离清理', target: '%LOCALAPPDATA%\\npm-cache → D:\\.DiskPulseQuarantine', result: 'C 盘实释 2.3 GB · 7天可恢复' },
+      { time: '11-20 14:32', action: 'Junction 搬家', target: 'Documents\\WeChat Files → D:\\AppDataLink\\WeChat Files', result: 'SHA-256 校验通过 · 释放 34.2 GB' }
+    ]
+  };
+
+  const riskMeta = {
+    safe: { label: '可直清', cls: 'risk-safe', dot: 'dot-safe', color: '#10b981' },
+    command: { label: '专用瘦身', cls: 'risk-command', dot: 'dot-command', color: '#f59e0b' },
+    migrate: { label: '建议搬家', cls: 'risk-migrate', dot: 'dot-migrate', color: '#f97316' },
+    forbidden: { label: '核心禁删', cls: 'risk-forbidden', dot: 'dot-forbidden', color: '#f43f5e' },
+    unknown: { label: '未识别', cls: 'risk-unknown', dot: 'dot-unknown', color: '#a78bfa' }
+  };
+
+  function toast(msg) {
+    const wrap = document.getElementById('toastWrap');
+    const el = document.createElement('div');
+    el.className = 'toast';
+    el.textContent = msg;
+    wrap.appendChild(el);
+    setTimeout(() => { el.style.opacity = '0'; el.style.transition = '.25s'; setTimeout(() => el.remove(), 260); }, 2900);
+  }
+
+  function addAudit(action, target, result) {
+    const now = new Date();
+    const pad = n => String(n).padStart(2, '0');
+    state.auditLogs.unshift({ time: `12-07 ${pad(now.getHours())}:${pad(now.getMinutes())}`, action, target, result });
+  }
+
+  // Honest C: drive accounting (distinguishes cross-drive freed vs same-drive staged!)
+  function calcStats() {
+    const dynamicFiles = state.items.filter(i => !i.cleaned && i.category !== 'system').reduce((s, i) => s + i.sizeGb, 0);
+    const sameDriveStaged = state.quarantine.filter(q => q.location === 'same_drive').reduce((s, q) => s + q.sizeGb, 0);
+    const ghostSum = state.ghostItems.reduce((s, g) => {
+      const ref = state.items.find(i => i.id === g.targetItemId);
+      if (!ref) return s + g.gb;
+      return s + (ref.cleaned ? Math.max(0, g.gb - ref.reclaimGb) : g.gb);
+    }, 0);
+    const visibleFiles = +(181.6 + dynamicFiles).toFixed(1);
+    const stagedGb = +sameDriveStaged.toFixed(1);
+    const totalUsed = +(visibleFiles + stagedGb + ghostSum).toFixed(1);
+    const freeGb = +(TOTAL_DISK_GB - totalUsed).toFixed(1);
+    const baseSnap = state.snapshots.find(s => s.id === state.baseSnapId) || state.snapshots[1];
+    const netDelta = +(totalUsed - baseSnap.usedGb).toFixed(1);
+    const reclaimable = +state.items.filter(i => !i.cleaned && i.risk !== 'forbidden' && i.risk !== 'unknown').reduce((s, i) => s + i.reclaimGb, 0).toFixed(1);
+    return { visibleFiles, stagedGb, ghostSum: +ghostSum.toFixed(1), totalUsed, freeGb, netDelta, reclaimable };
+  }
+
+  function updateNavBadges() {
+    const quickCount = state.items.filter(i => !i.cleaned && i.risk !== 'forbidden' && i.risk !== 'unknown').length;
+    const unknownCount = state.items.filter(i => !i.cleaned && i.risk === 'unknown').length;
+    document.getElementById('navQuickCount').textContent = quickCount;
+    document.getElementById('navUnknownCount').textContent = unknownCount;
+    document.getElementById('navGovCount').textContent = state.junctions.length + state.quarantine.length;
+    const baseSnap = state.snapshots.find(s => s.id === state.baseSnapId);
+    document.getElementById('snapshotBadge').innerHTML = `<span>📸 快照：${state.snapshots.length} 份（基准 ${baseSnap ? baseSnap.date : '12-04'}）</span>`;
+  }
+
+  function render() {
+    // Prune cleaned items from batchChecked
+    for (const id of Array.from(state.batchChecked)) {
+      const it = state.items.find(i => i.id === id);
+      if (!it || it.cleaned || it.risk !== 'safe') state.batchChecked.delete(id);
+    }
+    updateNavBadges();
+    document.querySelectorAll('.nav-item[data-view]').forEach(el => el.classList.toggle('active', el.dataset.view === state.view));
+    const main = document.getElementById('mainArea');
+    if (state.view === 'home') renderHome(main);
+    else if (state.view === 'explorer') renderExplorer(main);
+    else if (state.view === 'governance') renderGovernance(main);
+    renderDrawer();
+  }
+
+  function renderBatchBarHtml() {
+    if (state.batchChecked.size === 0) return '';
+    const checkedItems = state.items.filter(i => state.batchChecked.has(i.id));
+    const sum = checkedItems.reduce((s, i) => s + i.reclaimGb, 0).toFixed(1);
+    return `
+      <div class="batch-bar">
+        <div style="font-size:12.5px;">
+          ✅ 已勾选 <b>${checkedItems.length}</b> 个 🟢 高置信安全缓存项，预计共处理 <b class="mono">${sum} GB</b>
+          <span style="color:var(--text-2); font-size:11.5px;">（${state.quarantineMode === 'cross_drive' ? '跨盘隔离至 D:\\ · 立即释放 C 盘' : '单盘暂存 C:\\ · 清空隔离区后释放'}）</span>
+        </div>
+        <div style="display:flex; gap:8px;">
+          <button class="btn btn-sm" id="btnBatchClearSel">取消选择</button>
+          <button class="btn btn-sm btn-green" id="btnBatchDryRun">🚀 统一 Dry-run 批量清理</button>
+        </div>
+      </div>`;
+  }
+
+  function bindBatchBar(container) {
+    container.querySelector('#btnBatchClearSel')?.addEventListener('click', () => { state.batchChecked.clear(); render(); });
+    container.querySelector('#btnBatchDryRun')?.addEventListener('click', openBatchCleanModal);
+  }
+
+  // ---------------- Home View ----------------
+  function renderHome(container) {
+    const st = calcStats();
+    const pctFiles = (st.visibleFiles / TOTAL_DISK_GB * 100).toFixed(1);
+    const pctStaged = (st.stagedGb / TOTAL_DISK_GB * 100).toFixed(1);
+    const pctGhost = (st.ghostSum / TOTAL_DISK_GB * 100).toFixed(1);
+
+    const spiked = state.items.filter(i => !i.cleaned && i.deltaGb > 0).sort((a, b) => b.deltaGb - a.deltaGb).slice(0, 5);
+    const quickWins = state.items.filter(i => !i.cleaned && (i.risk === 'safe' || i.risk === 'command' || i.risk === 'migrate')).sort((a, b) => b.reclaimGb - a.reclaimGb).slice(0, 6);
+    const unknownItems = state.items.filter(i => !i.cleaned && i.risk === 'unknown');
+
+    container.innerHTML = `
+      <section class="card">
+        <div class="card-head">
+          <div class="card-title">
+            <span>C:\\ 真实空间总账</span>
+            <span class="card-sub">已排除硬链接重复计数与 OneDrive 云占位</span>
+          </div>
+          <div style="display:flex; gap:8px;">
+            <button class="btn btn-sm" id="btnToggleGhost">${state.showGhostDetail ? '收起' : '展开'}幽灵空间明细</button>
+            <button class="btn btn-sm btn-primary" id="btnGoDiff">对比历史快照 Diff →</button>
+          </div>
+        </div>
+
+        <div class="ledger-grid">
+          <div>
+            <div class="ledger-nums">
+              <div class="ledger-big mono">${st.totalUsed} GB <span>/ ${TOTAL_DISK_GB} GB 已用</span></div>
+              <span class="delta-tag mono ${st.netDelta >= 0 ? 'delta-up' : 'delta-down'}">
+                ${st.netDelta >= 0 ? '+' : ''}${st.netDelta} GB (对比基准)
+              </span>
+              <span style="font-size:12px; color:var(--green); font-weight:600;">可安全治理约 ${st.reclaimable} GB</span>
+            </div>
+
+            <div class="seg-bar">
+              <div class="seg-files" style="width:${pctFiles}%"></div>
+              ${st.stagedGb > 0 ? `<div class="seg-staged" style="width:${pctStaged}%" title="同盘隔离区暂存（清空后释放）"></div>` : ''}
+              <div class="seg-ghost" style="width:${pctGhost}%"></div>
+              <div class="seg-free"></div>
+            </div>
+
+            <div class="seg-legend">
+              <span class="legend-item"><span class="swatch" style="background:#38bdf8"></span>可见文件实占 <b class="mono">${st.visibleFiles} GB</b></span>
+              ${st.stagedGb > 0 ? `<span class="legend-item" style="color:var(--green); cursor:pointer;" id="jumpStaged"><span class="swatch" style="background:#10b981"></span>同盘隔离暂存(待清空) <b class="mono">${st.stagedGb} GB</b></span>` : ''}
+              <span class="legend-item"><span class="swatch" style="background:#f59e0b"></span>系统与幽灵空间 <b class="mono">${st.ghostSum} GB</b></span>
+              <span class="legend-item"><span class="swatch" style="background:var(--bg-hover); border:1px solid var(--border-strong)"></span>剩余可用 <b class="mono">${st.freeGb} GB</b></span>
+            </div>
+          </div>
+
+          <div class="spark-box">
+            <div class="spark-head">
+              <span>近 7 天占用趋势</span>
+              <span class="mono" style="color:${st.netDelta > 0 ? 'var(--red)' : 'var(--green)'}">${state.serviceModeV15 ? 'USN 实时' : '快照采样'}</span>
+            </div>
+            <svg viewBox="0 0 210 54" width="100%" height="54">
+              <defs>
+                <linearGradient id="spGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.35"/>
+                  <stop offset="100%" stop-color="#38bdf8" stop-opacity="0"/>
+                </linearGradient>
+              </defs>
+              <path d="M 4 42 L 42 40 L 82 36 L 122 24 L 164 16 L 206 ${st.totalUsed > 345 ? 10 : 28} L 206 54 L 4 54 Z" fill="url(#spGrad)" />
+              <polyline fill="none" stroke="#38bdf8" stroke-width="2" points="4,42 42,40 82,36 122,24 164,16 206,${st.totalUsed > 345 ? 10 : 28}" />
+              <circle cx="206" cy="${st.totalUsed > 345 ? 10 : 28}" r="3.5" fill="#38bdf8" />
+            </svg>
+          </div>
+        </div>
+
+        ${state.showGhostDetail ? `
+          <div class="ghost-box">
+            ${state.ghostItems.map(g => {
+              const ref = state.items.find(i => i.id === g.targetItemId);
+              const val = ref && ref.cleaned ? +(Math.max(0, g.gb - ref.reclaimGb)).toFixed(1) : g.gb;
+              return `
+                <div class="ghost-item" data-select="${g.targetItemId}">
+                  <span class="ghost-item-name">${g.name}</span>
+                  <span class="ghost-item-val mono">${val} GB ${ref && ref.cleaned ? '· 已瘦身' : '→ 点击治理'}</span>
+                </div>`;
+            }).join('')}
+          </div>` : ''}
+      </section>
+
+      ${renderBatchBarHtml()}
+
+      ${unknownItems.length > 0 ? `
+        <div class="ai-banner">
+          <div>
+            <div style="font-weight:600; font-size:13px;">✨ 发现 ${unknownItems.length} 个规则未命中的陌生大户（共 ${unknownItems.reduce((s,i)=>s+i.sizeGb,0).toFixed(1)} GB）</div>
+            <div style="font-size:12px; color:var(--text-2); margin-top:2px;">仅提取脱敏路径结构与扩展名分布（绝不读文件内容），1 次 Batch 请求完成诊断。</div>
+          </div>
+          <button class="btn btn-purple" id="btnBatchAiHome">预览载荷并批量 AI 鉴定</button>
+        </div>` : ''}
+
+      <div class="home-cols">
+        <section class="card">
+          <div class="card-head">
+            <div class="card-title">📈 近期暴涨异动 Top 5 <span class="card-sub">较基准快照</span></div>
+            <button class="btn btn-sm" id="btnMoreDiff">全部变化</button>
+          </div>
+          <div style="display:flex; flex-direction:column; gap:4px;">
+            ${spiked.length ? spiked.map(item => renderListRow(item, true, false)).join('') : '<div class="empty-state">近期暴涨项已全部治理完毕 🎉</div>'}
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="card-head">
+            <div class="card-title">⚡ 高置信可治理清单 <span class="card-sub">可勾选 🟢 项批量清理</span></div>
+            <button class="btn btn-sm" id="btnGoEnv">源头防复发 →</button>
+          </div>
+          <div style="display:flex; flex-direction:column; gap:4px;">
+            ${quickWins.length ? quickWins.map(item => renderListRow(item, false, true)).join('') : '<div class="empty-state">所有高置信治理项均已完成 🎉</div>'}
+          </div>
+        </section>
+      </div>
+    `;
+
+    bindBatchBar(container);
+    container.querySelector('#btnToggleGhost')?.addEventListener('click', () => { state.showGhostDetail = !state.showGhostDetail; render(); });
+    container.querySelector('#btnGoDiff')?.addEventListener('click', () => { state.view = 'explorer'; state.explorerMode = 'diff'; render(); });
+    container.querySelector('#btnMoreDiff')?.addEventListener('click', () => { state.view = 'explorer'; state.explorerMode = 'diff'; render(); });
+    container.querySelector('#btnGoEnv')?.addEventListener('click', () => { state.view = 'governance'; state.govTab = 'env'; render(); });
+    container.querySelector('#jumpStaged')?.addEventListener('click', () => { state.view = 'governance'; state.govTab = 'quarantine'; render(); });
+    container.querySelector('#btnBatchAiHome')?.addEventListener('click', openBatchAiModal);
+    container.querySelectorAll('[data-chk]').forEach(chk => {
+      chk.addEventListener('click', e => e.stopPropagation());
+      chk.addEventListener('change', e => {
+        if (e.target.checked) state.batchChecked.add(chk.dataset.chk);
+        else state.batchChecked.delete(chk.dataset.chk);
+        render();
+      });
+    });
+    container.querySelectorAll('[data-select]').forEach(el => el.addEventListener('click', () => selectItem(el.dataset.select)));
+  }
+
+  function renderListRow(item, emphasizeDelta, allowCheck) {
+    const rm = riskMeta[item.risk];
+    const sel = state.selectedId === item.id ? 'selected' : '';
+    const canCheck = allowCheck && item.risk === 'safe';
+    return `
+      <div class="list-row ${sel}" data-select="${item.id}">
+        ${allowCheck ? (canCheck
+          ? `<input type="checkbox" class="row-chk" data-chk="${item.id}" ${state.batchChecked.has(item.id) ? 'checked' : ''} title="勾选以批量清理" />`
+          : `<span style="width:15px; flex-shrink:0;"></span>`) : ''}
+        <div class="row-main">
+          <div class="row-title">
+            <span class="risk-dot ${rm.dot}"></span>
+            <span>${item.identity}</span>
+            <span class="risk-pill ${rm.cls}">${rm.label}</span>
+          </div>
+          <div class="row-path mono">${item.fullPath}</div>
+        </div>
+        <div class="row-right">
+          ${emphasizeDelta
+            ? `<span class="delta-tag delta-up mono">+${item.deltaGb.toFixed(1)} GB</span><span class="mono" style="font-size:11px; color:var(--text-3)">总 ${item.sizeGb.toFixed(1)} GB</span>`
+            : `<span class="row-size mono">${item.sizeGb.toFixed(1)} GB</span><span class="mono" style="font-size:11px; color:var(--green)">可释 ${item.reclaimGb.toFixed(1)} GB</span>`
+          }
+        </div>
+      </div>
+    `;
+  }
+
+  // ---------------- Build Real Hierarchical Tree for Explorer ----------------
+  function buildTreeRows(items, isDiff) {
+    // Build directory nodes dynamically from item.treePath
+    const dirMap = new Map();
+    function ensureDir(path, parentPath) {
+      if (!dirMap.has(path)) {
+        const parts = path.split('\\').filter(Boolean);
+        const label = path === 'C:\\' ? 'C:\\ (系统盘根目录)' : parts[parts.length - 1];
+        dirMap.set(path, {
+          isDir: true, path, parentPath, name: label,
+          sizeGb: 0, deltaGb: 0, childDirs: new Set(), leaves: []
+        });
+      }
+      return dirMap.get(path);
+    }
+
+    items.forEach(item => {
+      const chain = item.treePath || ['C:\\'];
+      for (let i = 0; i < chain.length; i++) {
+        const cur = chain[i];
+        const par = i === 0 ? null : chain[i - 1];
+        const node = ensureDir(cur, par);
+        node.sizeGb += item.sizeGb;
+        node.deltaGb += item.deltaGb;
+        if (par) ensureDir(par, i > 1 ? chain[i - 2] : null).childDirs.add(cur);
+      }
+      ensureDir(chain[chain.length - 1], chain.length > 1 ? chain[chain.length - 2] : null).leaves.push(item);
+    });
+
+    const forceExpand = state.explorerFilter !== 'all' || state.searchQuery.trim() !== '';
+    const flat = [];
+
+    function walk(dirPath, depth) {
+      const node = dirMap.get(dirPath);
+      if (!node) return;
+      const expanded = forceExpand || state.expandedDirs.has(dirPath);
+      flat.push({ kind: 'dir', depth, expanded, node });
+      if (!expanded) return;
+
+      const subDirs = Array.from(node.childDirs).map(p => dirMap.get(p));
+      const combined = [
+        ...subDirs.map(d => ({ kind: 'dir', metric: isDiff ? d.deltaGb : d.sizeGb, ref: d })),
+        ...node.leaves.map(l => ({ kind: 'leaf', metric: isDiff ? l.deltaGb : l.sizeGb, ref: l }))
+      ].sort((a, b) => b.metric - a.metric);
+
+      combined.forEach(entry => {
+        if (entry.kind === 'dir') walk(entry.ref.path, depth + 1);
+        else flat.push({ kind: 'leaf', depth: depth + 1, item: entry.ref });
+      });
+    }
+
+    if (dirMap.has('C:\\')) walk('C:\\', 0);
+    return flat;
+  }
+
+  function renderExplorer(container) {
+    const isDiff = state.explorerMode === 'diff';
+    let filtered = state.items.filter(i => !i.cleaned);
+
+    if (isDiff) filtered = filtered.filter(i => i.deltaGb !== 0);
+    if (state.explorerFilter !== 'all') {
+      if (state.explorerFilter === 'changed') filtered = filtered.filter(i => i.deltaGb > 0);
+      else filtered = filtered.filter(i => i.risk === state.explorerFilter);
+    }
+    if (state.searchQuery.trim()) {
+      const q = state.searchQuery.trim().toLowerCase();
+      filtered = filtered.filter(i => i.fullPath.toLowerCase().includes(q) || i.identity.toLowerCase().includes(q));
+    }
+
+    const sortedLeaves = [...filtered].sort((a, b) => isDiff ? b.deltaGb - a.deltaGb : b.sizeGb - a.sizeGb);
+    const treeRows = buildTreeRows(filtered, isDiff);
+    const rootNode = treeRows[0]?.node;
+    const maxMetric = Math.max(rootNode ? (isDiff ? rootNode.deltaGb : rootNode.sizeGb) : 1, 1);
+    const unknownItems = state.items.filter(i => !i.cleaned && i.risk === 'unknown');
+
+    container.innerHTML = `
+      <div class="toolbar">
+        <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+          <div class="seg-ctrl">
+            <button class="seg-btn ${!isDiff ? 'active' : ''}" id="modeStock">存量视图</button>
+            <button class="seg-btn ${isDiff ? 'active' : ''}" id="modeDiff">快照对比 Diff</button>
+          </div>
+          ${isDiff ? `
+            <div class="diff-pickers">
+              <span>基准:</span>
+              <select class="select" id="baseSnapSel">
+                ${state.snapshots.map(s => `<option value="${s.id}" ${s.id === state.baseSnapId ? 'selected' : ''}>${s.label}</option>`).join('')}
+              </select>
+              <span>→</span>
+              <select class="select" disabled><option>当前实时 (2026-12-07)</option></select>
+            </div>` : ''}
+        </div>
+
+        <div style="display:flex; align-items:center; gap:8px;">
+          <input class="search-box" id="expSearch" placeholder="过滤路径或识别名称..." value="${state.searchQuery}" />
+          <button class="btn btn-sm" id="btnExpandAll">展开/折叠树</button>
+          <button class="btn btn-sm" id="btnToggleTm">🗺️ ${state.showTreemap ? '收起' : '展开'} Treemap</button>
+        </div>
+      </div>
+
+      ${renderBatchBarHtml()}
+
+      <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px;">
+        <div class="chips">
+          ${[
+            ['all', '全部目录'],
+            ['safe', '🟢 可直清'],
+            ['command', '🟡 专用瘦身'],
+            ['migrate', '🟠 建议搬家'],
+            ['forbidden', '🔴 核心禁删'],
+            ['unknown', '🟣 未识别'],
+            ['changed', '📈 仅看增量']
+          ].map(([k, lbl]) => `<button class="chip ${state.explorerFilter === k ? 'active' : ''}" data-filter="${k}">${lbl}</button>`).join('')}
+        </div>
+        ${unknownItems.length ? `<button class="btn btn-sm btn-purple" id="btnBatchAiExp">✨ 批量 AI 诊断未识别 (${unknownItems.length})</button>` : ''}
+      </div>
+
+      ${state.showTreemap && sortedLeaves.length ? `
+        <div class="treemap">
+          ${sortedLeaves.slice(0, 7).map((item, idx) => {
+            const spans = [
+              'grid-column: span 5; grid-row: span 2;',
+              'grid-column: span 4; grid-row: span 2;',
+              'grid-column: span 3; grid-row: span 2;',
+              'grid-column: span 4; grid-row: span 1;',
+              'grid-column: span 3; grid-row: span 1;',
+              'grid-column: span 3; grid-row: span 1;',
+              'grid-column: span 2; grid-row: span 1;'
+            ][idx];
+            const rm = riskMeta[item.risk];
+            const valText = isDiff ? `+${item.deltaGb.toFixed(1)} GB` : `${item.sizeGb.toFixed(1)} GB`;
+            return `
+              <div class="tm-cell" data-select="${item.id}" style="${spans} background: linear-gradient(135deg, ${rm.color}33, ${rm.color}18); border-color:${rm.color}55;">
+                <div class="tm-name">${item.name}</div>
+                <div class="tm-val">${valText} · ${rm.label}</div>
+              </div>`;
+          }).join('')}
+        </div>` : ''}
+
+      <div class="tree-wrap">
+        <div class="tree-head">
+          <div></div>
+          <div>嵌套目录树 (NTFS $MFT 实占聚合)</div>
+          <div>语义身份</div>
+          <div>风险定级</div>
+          <div>${isDiff ? '较基准净增 Δ' : '物理实占'}</div>
+          <div>${isDiff ? '当前总占' : '较基准 Δ'}</div>
+          <div style="text-align:right;">操作</div>
+        </div>
+        ${treeRows.length ? treeRows.map(r => {
+          if (r.kind === 'dir') {
+            const d = r.node;
+            const metric = isDiff ? d.deltaGb : d.sizeGb;
+            const pct = Math.max(4, Math.min(100, (Math.abs(metric) / maxMetric * 100))).toFixed(0);
+            return `
+              <div class="tree-row group-row" data-toggle-dir="${d.path}">
+                <div></div>
+                <div class="tree-name-cell" style="padding-left:${r.depth * 18}px;">
+                  <span class="twist ${r.expanded ? 'open' : ''}">▸</span>
+                  <span>📁</span>
+                  <div class="tree-path-text mono" style="font-weight:600;">${d.name}</div>
+                </div>
+                <div style="font-size:11.5px; color:var(--text-3);">聚合父目录</div>
+                <div><span class="risk-pill risk-folder">目录汇总</span></div>
+                <div class="size-bar-wrap">
+                  <span class="mono" style="font-weight:700; color:${isDiff ? 'var(--red)' : 'var(--text-1)'}">${isDiff ? '+' : ''}${metric.toFixed(1)} GB</span>
+                  <div class="mini-bar"><div class="mini-bar-fill" style="width:${pct}%; background:${isDiff ? 'var(--red)' : 'var(--accent)'};"></div></div>
+                </div>
+                <div class="mono" style="font-size:12px; color:${!isDiff && d.deltaGb > 0 ? 'var(--red)' : 'var(--text-3)'}">
+                  ${isDiff ? d.sizeGb.toFixed(1) + ' GB' : (d.deltaGb > 0 ? '+' + d.deltaGb.toFixed(1) + ' GB' : '—')}
+                </div>
+                <div style="text-align:right; font-size:11px; color:var(--text-3);">${r.expanded ? '收起' : '展开'}</div>
+              </div>`;
+          } else {
+            const item = r.item;
+            const rm = riskMeta[item.risk];
+            const primaryVal = isDiff ? item.deltaGb : item.sizeGb;
+            const barPct = Math.max(3, Math.min(100, (Math.abs(primaryVal) / maxMetric * 100))).toFixed(0);
+            const canCheck = item.risk === 'safe';
+            return `
+              <div class="tree-row ${state.selectedId === item.id ? 'selected' : ''}" data-select="${item.id}">
+                <div>
+                  ${canCheck ? `<input type="checkbox" class="row-chk" data-chk="${item.id}" ${state.batchChecked.has(item.id) ? 'checked' : ''} />` : ''}
+                </div>
+                <div class="tree-name-cell" style="padding-left:${r.depth * 18}px;">
+                  <span style="width:18px; display:inline-grid; place-items:center;"><span class="risk-dot ${rm.dot}"></span></span>
+                  <div class="tree-path-text mono" title="${item.fullPath}">${item.name}</div>
+                </div>
+                <div style="font-size:12px; color:var(--text-2); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${item.identity}">${item.identity}</div>
+                <div><span class="risk-pill ${rm.cls}">${rm.label}</span></div>
+                <div class="size-bar-wrap">
+                  <span class="mono" style="font-weight:600; color:${isDiff ? 'var(--red)' : 'var(--text-1)'}">${isDiff ? '+' : ''}${primaryVal.toFixed(1)} GB</span>
+                  <div class="mini-bar"><div class="mini-bar-fill" style="width:${barPct}%; background:${isDiff ? 'var(--red)' : rm.color};"></div></div>
+                </div>
+                <div class="mono" style="font-size:12px; color:${!isDiff && item.deltaGb > 0 ? 'var(--red)' : 'var(--text-3)'}">
+                  ${isDiff ? item.sizeGb.toFixed(1) + ' GB' : (item.deltaGb > 0 ? '+' + item.deltaGb.toFixed(1) + ' GB' : '—')}
+                </div>
+                <div style="text-align:right;">
+                  <button class="btn btn-sm" data-select="${item.id}">${item.risk === 'unknown' ? '鉴定' : (item.risk === 'forbidden' ? '查看' : '治理')}</button>
+                </div>
+              </div>`;
+          }
+        }).join('') : '<div class="empty-state">当前筛选条件下没有匹配的目录</div>'}
+      </div>
+    `;
+
+    bindBatchBar(container);
+    container.querySelector('#modeStock')?.addEventListener('click', () => { state.explorerMode = 'stock'; render(); });
+    container.querySelector('#modeDiff')?.addEventListener('click', () => { state.explorerMode = 'diff'; render(); });
+    container.querySelector('#baseSnapSel')?.addEventListener('change', e => { state.baseSnapId = e.target.value; render(); });
+    container.querySelector('#btnToggleTm')?.addEventListener('click', () => { state.showTreemap = !state.showTreemap; render(); });
+    container.querySelector('#btnExpandAll')?.addEventListener('click', () => {
+      if (state.expandedDirs.size > 1) state.expandedDirs = new Set(['C:\\']);
+      else state.expandedDirs = new Set(['C:\\', 'C:\\Users\\Alice', 'C:\\Users\\Alice\\AppData\\Local', 'C:\\Users\\Alice\\AppData\\Roaming', 'C:\\Windows', 'C:\\ProgramData']);
+      render();
+    });
+    container.querySelector('#btnBatchAiExp')?.addEventListener('click', openBatchAiModal);
+    const searchEl = container.querySelector('#expSearch');
+    searchEl?.addEventListener('input', e => { state.searchQuery = e.target.value; render(); const el = document.getElementById('expSearch'); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } });
+    container.querySelectorAll('[data-filter]').forEach(btn => btn.addEventListener('click', () => { state.explorerFilter = btn.dataset.filter; render(); }));
+    container.querySelectorAll('[data-toggle-dir]').forEach(row => row.addEventListener('click', () => {
+      const p = row.dataset.toggleDir;
+      if (state.expandedDirs.has(p)) state.expandedDirs.delete(p);
+      else state.expandedDirs.add(p);
+      render();
+    }));
+    container.querySelectorAll('[data-chk]').forEach(chk => {
+      chk.addEventListener('click', e => e.stopPropagation());
+      chk.addEventListener('change', e => {
+        if (e.target.checked) state.batchChecked.add(chk.dataset.chk);
+        else state.batchChecked.delete(chk.dataset.chk);
+        render();
+      });
+    });
+    container.querySelectorAll('[data-select]').forEach(el => el.addEventListener('click', e => { e.stopPropagation(); selectItem(el.dataset.select); }));
+  }
+
+  // ---------------- Governance View ----------------
+  function renderGovernance(container) {
+    const isCross = state.quarantineMode === 'cross_drive';
+    container.innerHTML = `
+      <section class="card">
+        <div class="tabs">
+          <button class="tab ${state.govTab === 'env' ? 'active' : ''}" data-gtab="env">🌿 源头引流（环境变量体检）</button>
+          <button class="tab ${state.govTab === 'junction' ? 'active' : ''}" data-gtab="junction">🔗 无损搬家台账 (${state.junctions.length})</button>
+          <button class="tab ${state.govTab === 'quarantine' ? 'active' : ''}" data-gtab="quarantine">🛟 隔离区与审计日志 (${state.quarantine.length})</button>
+        </div>
+
+        ${state.govTab === 'env' ? `
+          <div style="font-size:12px; color:var(--text-2); margin-bottom:12px;">
+            通过用户级环境变量（HKCU\\Environment，普通权限即可写入并广播生效）把 AI 与开发缓存直接引流到 D 盘，从源头杜绝回涨。
+          </div>
+          <table class="gov-table">
+            <thead><tr><th>工具</th><th>环境变量</th><th>当前生效路径</th><th>状态</th><th style="text-align:right;">操作</th></tr></thead>
+            <tbody>
+              ${state.envRules.map(r => `
+                <tr>
+                  <td style="font-weight:600;">${r.tool}</td>
+                  <td class="mono" style="color:var(--accent);">${r.envVar}</td>
+                  <td class="mono" style="font-size:11.5px; color:var(--text-2);">${r.redirected ? r.target : r.current}</td>
+                  <td>${r.redirected ? '<span class="risk-pill risk-safe">已引流至 D:\\</span>' : '<span class="risk-pill risk-migrate">仍在 C 盘</span>'}</td>
+                  <td style="text-align:right;">
+                    ${r.redirected
+                      ? `<button class="btn btn-sm" data-env-undo="${r.id}">恢复默认</button>`
+                      : `<button class="btn btn-sm btn-primary" data-env-apply="${r.id}">一键引流到 D:\\</button>`}
+                  </td>
+                </tr>`).join('')}
+            </tbody>
+          </table>
+        ` : ''}
+
+        ${state.govTab === 'junction' ? `
+          <div style="font-size:12px; color:var(--text-2); margin-bottom:12px;">
+            所有经 6 步事务校验创建的 NTFS Junction 均登记在册（严格排除系统目录与 WSL 目录），随时可一键迁回 C 盘。
+          </div>
+          ${state.junctions.length ? `
+            <table class="gov-table">
+              <thead><tr><th>目录名称</th><th>C 盘入口（Junction）</th><th>目标位置</th><th>大小</th><th>健康状态</th><th style="text-align:right;">操作</th></tr></thead>
+              <tbody>
+                ${state.junctions.map(j => `
+                  <tr>
+                    <td style="font-weight:600;">${j.name}</td>
+                    <td class="mono" style="font-size:11px; color:var(--text-2);">${j.source}</td>
+                    <td class="mono" style="font-size:11px; color:var(--accent);">${j.target}</td>
+                    <td class="mono" style="font-weight:600;">${j.sizeGb} GB</td>
+                    <td><span class="risk-pill risk-safe">${j.status}</span></td>
+                    <td style="text-align:right;"><button class="btn btn-sm" data-j-restore="${j.id}">一键迁回 C 盘</button></td>
+                  </tr>`).join('')}
+              </tbody>
+            </table>` : '<div class="empty-state">暂无搬家记录</div>'}
+        ` : ''}
+
+        ${state.govTab === 'quarantine' ? `
+          <div class="q-mode-bar">
+            <div>
+              <div style="font-weight:600; font-size:12.5px;">隔离区落盘策略（诚实空间口径）</div>
+              <div style="font-size:11.5px; color:var(--text-2); margin-top:2px;">
+                ${isCross
+                  ? '当前：<b>跨盘隔离（D:\\.DiskPulseQuarantine）</b> — 移入即立刻真实释放 C 盘空间，同时保留 7 天反悔期。'
+                  : '当前：<b>单盘暂存（C:\\ProgramData\\DiskPulse\\Quarantine）</b> — 毫秒级移动，C 盘总账诚实标为「暂存待释放」，清空后正式释放。'}
+              </div>
+            </div>
+            <div class="seg-ctrl">
+              <button class="seg-btn ${isCross ? 'active' : ''}" id="qCross">多盘跨盘隔离 (D:\\)</button>
+              <button class="seg-btn ${!isCross ? 'active' : ''}" id="qSame">单盘暂存模式 (C:\\)</button>
+            </div>
+          </div>
+
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+            <span style="font-size:12px; color:var(--text-2);">观察期内发现任何异常均可一键原位还原。</span>
+            ${state.quarantine.length ? `<button class="btn btn-sm btn-danger" id="btnPurgeAll">彻底清空隔离区</button>` : ''}
+          </div>
+          ${state.quarantine.length ? `
+            <table class="gov-table" style="margin-bottom:18px;">
+              <thead><tr><th>隔离项</th><th>原始路径</th><th>体积与状态</th><th>剩余观察期</th><th style="text-align:right;">操作</th></tr></thead>
+              <tbody>
+                ${state.quarantine.map(q => `
+                  <tr>
+                    <td style="font-weight:600;">${q.name}</td>
+                    <td class="mono" style="font-size:11px; color:var(--text-2);">${q.origPath}</td>
+                    <td class="mono">
+                      <b style="color:${q.location === 'cross_drive' ? 'var(--green)' : 'var(--amber)'}">${q.sizeGb} GB</b>
+                      <div style="font-size:10.5px; color:var(--text-3);">${q.location === 'cross_drive' ? 'D:\\ 已实释 C 盘' : 'C:\\ 暂存待清空'}</div>
+                    </td>
+                    <td style="font-size:12px; color:var(--text-3);">${q.expireDays} 天后自动清理</td>
+                    <td style="text-align:right;"><button class="btn btn-sm" data-q-restore="${q.id}">↩ 一键恢复</button></td>
+                  </tr>`).join('')}
+              </tbody>
+            </table>` : '<div class="empty-state" style="padding:18px;">隔离区为空</div>'}
+
+          <div style="font-weight:600; font-size:13px; margin: 14px 0 8px;">📜 操作审计日志（不可变记录）</div>
+          <div class="progress-log">
+            ${state.auditLogs.map(l => `<div><span style="color:var(--text-3)">[${l.time}]</span> <b>${l.action}</b> · ${l.target} — <span class="log-ok">${l.result}</span></div>`).join('')}
+          </div>
+        ` : ''}
+      </section>
+    `;
+
+    container.querySelectorAll('[data-gtab]').forEach(el => el.addEventListener('click', () => { state.govTab = el.dataset.gtab; render(); }));
+    container.querySelector('#qCross')?.addEventListener('click', () => { state.quarantineMode = 'cross_drive'; toast('已切至多盘跨盘隔离（D:\\），移入即实释 C 盘'); render(); });
+    container.querySelector('#qSame')?.addEventListener('click', () => { state.quarantineMode = 'same_drive'; toast('已切至单盘暂存模式（C:\\），移入后将诚实标为待清空释放'); render(); });
+    container.querySelectorAll('[data-env-apply]').forEach(el => el.addEventListener('click', () => {
+      const r = state.envRules.find(x => x.id === el.dataset.envApply);
+      if (r) { r.redirected = true; addAudit('环境变量引流', `${r.envVar}=${r.target}`, '已写入 HKCU\\Environment 并广播生效'); toast(`✅ 已配置 ${r.envVar} → ${r.target}`); render(); }
+    }));
+    container.querySelectorAll('[data-env-undo]').forEach(el => el.addEventListener('click', () => {
+      const r = state.envRules.find(x => x.id === el.dataset.envUndo);
+      if (r) { r.redirected = false; toast(`↩ 已恢复 ${r.envVar} 默认配置`); render(); }
+    }));
+    container.querySelectorAll('[data-j-restore]').forEach(el => el.addEventListener('click', () => {
+      const idx = state.junctions.findIndex(x => x.id === el.dataset.jRestore);
+      if (idx >= 0) {
+        const j = state.junctions[idx];
+        state.junctions.splice(idx, 1);
+        const origItem = state.items.find(i => i.fullPath === j.source);
+        if (origItem) origItem.cleaned = false;
+        addAudit('Junction 迁回', `${j.target} → ${j.source}`, '校验完成，已移除软链接');
+        toast(`↩ 已将「${j.name}」无损迁回 C 盘`);
+        render();
+      }
+    }));
+    container.querySelectorAll('[data-q-restore]').forEach(el => el.addEventListener('click', () => {
+      const idx = state.quarantine.findIndex(x => x.id === el.dataset.qRestore);
+      if (idx >= 0) {
+        const q = state.quarantine[idx];
+        state.quarantine.splice(idx, 1);
+        const origItem = state.items.find(i => i.fullPath === q.origPath);
+        if (origItem) origItem.cleaned = false;
+        addAudit('隔离区恢复', q.origPath, '已原位还原');
+        toast(`↩ 已原位恢复「${q.name}」`);
+        render();
+      }
+    }));
+    container.querySelector('#btnPurgeAll')?.addEventListener('click', () => {
+      const sum = state.quarantine.reduce((s, q) => s + q.sizeGb, 0).toFixed(1);
+      state.quarantine = [];
+      addAudit('清空隔离区', '全部观察期文件', `彻底释放 ${sum} GB`);
+      toast(`🧹 已彻底清空隔离区（${sum} GB）`);
+      render();
+    });
+  }
+
+  // ---------------- Drawer ----------------
+  function selectItem(id) {
+    state.selectedId = id;
+    state.selectedActionIdx = 0;
+    document.getElementById('appBody').classList.add('drawer-open');
+    render();
+  }
+
+  function closeDrawer() {
+    state.selectedId = null;
+    document.getElementById('appBody').classList.remove('drawer-open');
+    render();
+  }
+
+  function renderDrawer() {
+    const drawer = document.getElementById('inspectorDrawer');
+    const item = state.items.find(i => i.id === state.selectedId);
+    if (!item) { drawer.innerHTML = ''; return; }
+
+    const rm = riskMeta[item.risk];
+    const act = item.actions[state.selectedActionIdx] || item.actions[0];
+    const isSameQ = act && act.type === 'quarantine' && state.quarantineMode === 'same_drive';
+
+    drawer.innerHTML = `
+      <div class="drawer-head">
+        <div style="min-width:0;">
+          <div style="display:flex; align-items:center; gap:7px; flex-wrap:wrap; margin-bottom:4px;">
+            <span class="risk-pill ${rm.cls}">${rm.label}</span>
+            <span style="font-size:11px; color:var(--text-3);">${item.source}</span>
+          </div>
+          <div class="drawer-title">${item.identity}</div>
+          <div class="drawer-path mono">${item.fullPath}</div>
+        </div>
+        <button class="close-btn" id="btnCloseDrawer" title="关闭抽屉">✕</button>
+      </div>
+
+      <div class="step-block">
+        <div class="step-label">
+          <span>Step 1 · 身份与风险画像</span>
+          <span class="mono" style="color:var(--text-1)">${item.sizeGb.toFixed(1)} GB ${item.deltaGb > 0 ? '(+' + item.deltaGb.toFixed(1) + ' GB)' : ''}</span>
+        </div>
+        <div class="info-box">${item.explain}</div>
+        <div class="info-box" style="color:var(--text-1); background:var(--bg-surface-2); padding:8px 10px; border-radius:6px;">
+          <b>操作影响：</b>${item.impact}
+        </div>
+
+        ${item.heuristic ? `
+          <div style="background:var(--bg-surface-2); border:1px solid var(--border); border-radius:7px; padding:9px 10px; font-size:11.5px; display:flex; flex-direction:column; gap:5px;">
+            <div style="font-weight:600; color:var(--text-1);">📊 本地零成本结构画像</div>
+            <div style="color:var(--text-2);">扩展名分布：<span class="mono">${item.heuristic.exts.join(' · ')}</span></div>
+            <div style="color:var(--text-2);">文件数：${item.heuristic.files} · 最近活跃：${item.heuristic.lastMod}</div>
+            <div style="color:var(--text-2);">关联签名：${item.heuristic.signer}</div>
+          </div>
+          ${!item.aiEvaluated ? `
+            <div style="display:flex; gap:8px;">
+              <button class="btn btn-purple" style="flex:1; justify-content:center;" id="btnSingleAi">✨ 单点 AI 脱敏鉴定</button>
+              <button class="btn" id="btnCopyPrompt">📋 复制脱敏 Prompt</button>
+            </div>` : ''}
+        ` : ''}
+      </div>
+
+      ${item.risk === 'forbidden' && item.actions.length === 0 ? `
+        <div class="warn-box">
+          🛡️ <b>安全护栏已锁定</b>：该目录属于 Windows 系统核心受保护黑名单，引擎层严禁删除或迁移（即使 AI 建议也无法越权）。
+        </div>
+      ` : item.cleaned ? `
+        <div class="step-block" style="border-color: rgba(16,185,129,0.4);">
+          <div class="step-label" style="color:var(--green);">✅ 已完成治理</div>
+          <div class="info-box">该项已安全处理，可在「治理与安全网」查看搬家台账、隔离区或审计日志。</div>
+        </div>
+      ` : act ? `
+        <div class="step-block">
+          <div class="step-label">
+            <span>Step 2 · 透明 Dry-run 预览</span>
+            <span class="mono" style="color:${isSameQ ? 'var(--amber)' : 'var(--green)'}">
+              ${isSameQ ? '暂存 ' + act.reclaim.toFixed(1) + ' GB (清空后实释)' : '实释 C 盘 ' + act.reclaim.toFixed(1) + ' GB'}
+            </span>
+          </div>
+
+          ${item.actions.length > 1 ? `
+            <div class="action-tabs">
+              ${item.actions.map((a, idx) => `<button class="action-tab ${idx === state.selectedActionIdx ? 'active' : ''}" data-aidx="${idx}">${a.label}</button>`).join('')}
+            </div>` : ''}
+
+          ${item.runningProcess ? `
+            <div class="proc-box">
+              <span>⚠️ RestartManager 检测到进程占用：<b>${item.runningProcess}</b></span>
+            </div>` : ''}
+
+          <div style="font-size:11.5px; color:var(--text-3);">即将执行的透明命令 / 事务计划：</div>
+          <div class="code-preview">${act.cmd}</div>
+          <div style="font-size:11.5px; color:var(--text-2);">
+            🛟 可逆性：<b>${act.reversible}</b>
+            ${act.type === 'quarantine' ? `<div style="margin-top:3px; color:var(--text-3);">隔离位置：${state.quarantineMode === 'cross_drive' ? 'D:\\.DiskPulseQuarantine（立即释放 C 盘）' : 'C:\\ProgramData\\DiskPulse\\Quarantine（单盘暂存，清空后释放）'}</div>` : ''}
+          </div>
+        </div>
+
+        <div class="step-block">
+          <div class="step-label"><span>Step 3 · 一键执行与防复发</span></div>
+          ${item.envRedirect && !item.envRedirect.done ? `
+            <label class="check-row">
+              <input type="checkbox" id="chkEnvRedirect" checked />
+              <span><b>顺手根治防复发</b>：同时配置环境变量 <code class="mono">${item.envRedirect.envVar}=${item.envRedirect.target}</code>，今后缓存直落 D 盘。</span>
+            </label>` : ''}
+          <div id="execLogArea"></div>
+          <button class="btn btn-primary" id="btnExecuteAction" style="justify-content:center; padding:9px 12px; font-size:13px;">
+            🚀 执行：${act.label}
+          </button>
+        </div>
+      ` : ''}
+    `;
+
+    drawer.querySelector('#btnCloseDrawer')?.addEventListener('click', closeDrawer);
+    drawer.querySelectorAll('[data-aidx]').forEach(b => b.addEventListener('click', () => { state.selectedActionIdx = Number(b.dataset.aidx); renderDrawer(); }));
+    drawer.querySelector('#btnCopyPrompt')?.addEventListener('click', () => {
+      navigator.clipboard?.writeText(buildRedactedPayload([item])).catch(() => {});
+      toast('📋 已复制脱敏结构 Prompt（不含任何文件内容）');
+    });
+    drawer.querySelector('#btnSingleAi')?.addEventListener('click', () => runAiDiagnosis([item]));
+    drawer.querySelector('#btnExecuteAction')?.addEventListener('click', () => executeAction(item, act));
+  }
+
+  function executeAction(item, act) {
+    const btn = document.getElementById('btnExecuteAction');
+    const logArea = document.getElementById('execLogArea');
+    const chkEnv = document.getElementById('chkEnvRedirect');
+    if (!btn || !logArea) return;
+    btn.disabled = true;
+    btn.textContent = '执行中...';
+
+    const steps = act.type === 'migrate'
+      ? [
+          '1/5 [RestartManager] 检查占用进程并安全暂停...',
+          '2/5 [Preflight] 校验黑名单与目标盘 D:\\ 空间...',
+          '3/5 [Copy+SHA256] 完整复制并校验一致性...',
+          '4/5 [Atomic] 原目录改名备份并在原位建 NTFS Junction...',
+          '5/5 [Ledger] 验证软链接可读，已写入搬家台账！'
+        ]
+      : act.type === 'native_move'
+      ? [
+          '1/3 [WSL] 安全停止 WSL 实例 (wsl --shutdown)...',
+          '2/3 [Native] 执行官方 wsl --manage --move 到 D:\\DockerData...',
+          '3/3 [Verify] 迁移验证通过，C 盘空间已释放！'
+        ]
+      : act.type === 'quarantine'
+      ? (state.quarantineMode === 'cross_drive'
+          ? ['1/3 [Preflight] 检查文件锁与受保护黑名单...', '2/3 [Cross-Drive] 复制校验至 D:\\.DiskPulseQuarantine 并移除 C 盘原件...', '3/3 [Done] C 盘空间已实时释放（7 天内可还原）！']
+          : ['1/3 [Preflight] 检查文件锁与受保护黑名单...', '2/3 [Same-Drive] 毫秒级原子移入 C 盘暂存隔离区...', '3/3 [Staged] 已隔离暂存，清空隔离区后正式释放 C 盘空间！'])
+      : ['1/3 [Helper] 通过受审参数模板调用特权助手...', '2/3 [Exec] 正在执行官方原生瘦身接口...', '3/3 [Verify] 物理磁盘空间重算完成！'];
+
+    logArea.innerHTML = '<div class="progress-log" id="liveLog"></div>';
+    const liveLog = document.getElementById('liveLog');
+
+    steps.forEach((line, idx) => {
+      setTimeout(() => {
+        const row = document.createElement('div');
+        row.textContent = line;
+        if (idx === steps.length - 1) row.className = 'log-ok';
+        liveLog.appendChild(row);
+
+        if (idx === steps.length - 1) {
+          item.cleaned = true;
+          if (act.type === 'migrate') {
+            state.junctions.unshift({ id: 'j-' + Date.now(), name: item.identity, source: item.fullPath, target: act.targetPath, sizeGb: item.sizeGb, createdAt: '2026-12-07', status: '健康 · D:\\ 在线' });
+            addAudit('Junction 无损搬家', `${item.fullPath} → ${act.targetPath}`, `释放 ${act.reclaim.toFixed(1)} GB`);
+          } else if (act.type === 'native_move') {
+            addAudit('WSL 原生迁移', `${item.identity} → ${act.targetPath}`, `释放 ${act.reclaim.toFixed(1)} GB`);
+          } else if (act.type === 'quarantine') {
+            state.quarantine.unshift({ id: 'q-' + Date.now(), name: item.identity, origPath: item.fullPath, sizeGb: act.reclaim, movedAt: '刚刚', expireDays: 7, location: state.quarantineMode });
+            addAudit(state.quarantineMode === 'cross_drive' ? '跨盘隔离清理' : '单盘暂存隔离', item.fullPath, state.quarantineMode === 'cross_drive' ? `C 盘实释 ${act.reclaim.toFixed(1)} GB` : `暂存 ${act.reclaim.toFixed(1)} GB（待清空）`);
+          } else {
+            addAudit('官方瘦身剧本', item.identity, `执行成功 · 释放 ${act.reclaim.toFixed(1)} GB`);
+          }
+
+          if (chkEnv && chkEnv.checked && item.envRedirect) {
+            item.envRedirect.done = true;
+            const envRule = state.envRules.find(e => e.envVar === item.envRedirect.envVar);
+            if (envRule) envRule.redirected = true;
+            addAudit('顺手环境变量引流', `${item.envRedirect.envVar}=${item.envRedirect.target}`, '已生效');
+          }
+
+          toast(act.type === 'quarantine' && state.quarantineMode === 'same_drive'
+            ? `🛟 已暂存至 C 盘隔离区（${act.reclaim.toFixed(1)} GB，清空隔离区后实释）`
+            : `🎉 治理完成！已释放 ${act.reclaim.toFixed(1)} GB`);
+          setTimeout(() => render(), 420);
+        }
+      }, (idx + 1) * 290);
+    });
+  }
+
+  // ---------------- Modals: Batch Clean / AI Privacy / Custom Snapshot ----------------
+  function openBatchCleanModal() {
+    const targets = state.items.filter(i => state.batchChecked.has(i.id));
+    if (!targets.length) return;
+    const sum = targets.reduce((s, i) => s + i.reclaimGb, 0).toFixed(1);
+    const isCross = state.quarantineMode === 'cross_drive';
+    const modal = document.getElementById('modalBox');
+    modal.innerHTML = `
+      <div class="modal-head">
+        <span>🚀 批量 Dry-run 确认清单（${targets.length} 项 🟢 安全缓存）</span>
+        <button class="close-btn" id="closeModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <div style="font-size:12.5px; color:var(--text-2); line-height:1.5;">
+          将按当前隔离策略（<b>${isCross ? '跨盘隔离至 D:\\.DiskPulseQuarantine · 立即实释 C 盘' : '单盘暂存至 C 盘隔离区 · 清空后实释'}</b>）批量处理以下目录，预计涉及 <b class="mono">${sum} GB</b>，保留 7 天反悔期：
+        </div>
+        <div class="code-preview">${targets.map(t => `• ${t.identity} (${t.reclaimGb.toFixed(1)} GB)\n  ${t.fullPath}`).join('\n')}</div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn" id="cancelBatch">取消</button>
+        <button class="btn btn-green" id="confirmBatch">确认批量执行</button>
+      </div>
+    `;
+    document.getElementById('modalBackdrop').classList.add('open');
+    document.getElementById('closeModal').onclick = closeModal;
+    document.getElementById('cancelBatch').onclick = closeModal;
+    document.getElementById('confirmBatch').onclick = () => {
+      closeModal();
+      targets.forEach(t => {
+        t.cleaned = true;
+        state.quarantine.unshift({ id: 'q-' + Date.now() + Math.random(), name: t.identity, origPath: t.fullPath, sizeGb: t.reclaimGb, movedAt: '刚刚', expireDays: 7, location: state.quarantineMode });
+      });
+      state.batchChecked.clear();
+      addAudit('批量安全清理', `${targets.length} 个 🟢 高置信缓存项`, isCross ? `C 盘实释 ${sum} GB · 7天可恢复` : `已暂存 ${sum} GB（待清空）`);
+      toast(isCross ? `🎉 批量清理完成，C 盘实释 ${sum} GB！` : `🛟 已批量暂存 ${sum} GB 至隔离区`);
+      render();
+    };
+  }
+
+  function openSnapshotModal() {
+    const st = calcStats();
+    const modal = document.getElementById('modalBox');
+    modal.innerHTML = `
+      <div class="modal-head">
+        <span>📸 保存当前 C 盘轻量快照</span>
+        <button class="close-btn" id="closeModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <div style="font-size:12.5px; color:var(--text-2);">
+          仅保存目录聚合树与 ≥10MB 大文件（约 3 MB、耗时 < 300ms），当前已用 <b class="mono">${st.totalUsed} GB</b>。
+        </div>
+        <input class="text-input" id="snapTagInput" placeholder="输入快照标签（例如：安装 ComfyUI 前 / 清理 Docker 后）" value="手动留档快照" style="width:100%; padding:8px 10px;" />
+      </div>
+      <div class="modal-foot">
+        <button class="btn" id="cancelSnap">取消</button>
+        <button class="btn btn-primary" id="confirmSnap">保存快照</button>
+      </div>
+    `;
+    document.getElementById('modalBackdrop').classList.add('open');
+    const inp = document.getElementById('snapTagInput');
+    inp.focus(); inp.select();
+    const save = () => {
+      const tag = inp.value.trim() || '手动快照';
+      const label = `2026-12-07 · ${tag} (${st.totalUsed} GB)`;
+      state.snapshots.push({ id: 'snap-' + Date.now(), label, date: '12-07', usedGb: st.totalUsed });
+      addAudit('保存轻量快照', label, '耗时 210ms · 3.1 MB');
+      closeModal();
+      toast(`📸 已保存快照：${tag}`);
+      render();
+    };
+    inp.addEventListener('keydown', e => { if (e.key === 'Enter') save(); });
+    document.getElementById('closeModal').onclick = closeModal;
+    document.getElementById('cancelSnap').onclick = closeModal;
+    document.getElementById('confirmSnap').onclick = save;
+  }
+
+  function buildRedactedPayload(items) {
+    return JSON.stringify({
+      task: 'windows_dir_safety_audit',
+      entries: items.map(i => ({
+        redacted_path: i.fullPath.replace(/^C:\\Users\\[^\\]+/i, '%USERPROFILE%'),
+        size_gb: i.sizeGb,
+        delta_3d_gb: i.deltaGb,
+        extensions_top3: i.heuristic?.exts || [],
+        last_modified: i.heuristic?.lastMod || 'recent',
+        signer: i.heuristic?.signer || 'unknown',
+        file_contents_read: false
+      }))
+    }, null, 2);
+  }
+
+  function openBatchAiModal() {
+    const unknowns = state.items.filter(i => !i.cleaned && i.risk === 'unknown');
+    if (!unknowns.length) { toast('所有大目录均已识别！'); return; }
+    const payloadStr = buildRedactedPayload(unknowns);
+    const modal = document.getElementById('modalBox');
+    modal.innerHTML = `
+      <div class="modal-head">
+        <span>✨ 批量 AI 脱敏诊断 · 发送前透明预览</span>
+        <button class="close-btn" id="closeModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <div style="font-size:12.5px; color:var(--text-2); line-height:1.5;">
+          将把 <b>${unknowns.length} 个未识别大户</b> 打包为 <b>1 次 Batch 请求</b>。用户名已脱敏为 <code class="mono">%USERPROFILE%</code>，<b>绝不读文件内容</b>；AI 结果仅限解释与安全原语，严禁直接执行任意命令。
+        </div>
+        <div class="code-preview" style="max-height:240px; overflow:auto;">${payloadStr}</div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn" id="btnCopyBatch">📋 复制 Prompt（零 Key 兜底）</button>
+        <button class="btn btn-primary" id="btnRunBatch">确认发送并诊断</button>
+      </div>
+    `;
+    document.getElementById('modalBackdrop').classList.add('open');
+    document.getElementById('closeModal').onclick = closeModal;
+    document.getElementById('btnCopyBatch').onclick = () => { navigator.clipboard?.writeText(payloadStr).catch(() => {}); toast('📋 已复制脱敏 Batch Prompt'); };
+    document.getElementById('btnRunBatch').onclick = () => { closeModal(); runAiDiagnosis(unknowns); };
+  }
+
+  function runAiDiagnosis(targets) {
+    toast('🤖 正在通过脱敏结构元数据执行 AI 语义鉴定...');
+    setTimeout(() => {
+      targets.forEach(item => {
+        item.aiEvaluated = true;
+        item.source = 'AI 脱敏鉴定（已缓存至本地）';
+        if (item.id === 'item-unknown-1') {
+          item.identity = '开源 Agent 沙盒镜像快照缓存';
+          item.risk = 'safe';
+          item.explain = 'AI 识别：.tar.zst 与临时 sqlite 属于本地 Agent 沙盒生成的历史容器快照缓存，可安全移入隔离区。';
+          item.impact = '移入隔离区观察 7 天，确认沙盒启动正常后可彻底释放 3.4 GB。';
+        } else if (item.id === 'item-unknown-2') {
+          item.identity = '视频剪辑工具临时渲染碎片';
+          item.risk = 'safe';
+          item.explain = 'AI 识别：关联 ByteDance 签名，88% 为中断导出遗留的 .mp4.tmp 渲染中间产物。';
+          item.impact = '安全移入隔离区，不影响原始工程与已导出成片。';
+        }
+      });
+      addAudit('AI 脱敏批量诊断', `识别 ${targets.length} 个未知大户`, '已写入本地缓存，未上传文件内容');
+      toast(`✅ AI 鉴定完成！已标注 ${targets.length} 个未知大户`);
+      render();
+    }, 800);
+  }
+
+  function closeModal() { document.getElementById('modalBackdrop').classList.remove('open'); }
+
+  // ---------------- Global Events ----------------
+  document.querySelectorAll('.nav-item[data-view]').forEach(el => el.addEventListener('click', () => { state.view = el.dataset.view; render(); }));
+  document.getElementById('quickDiffJump').addEventListener('click', () => { state.view = 'explorer'; state.explorerMode = 'diff'; state.explorerFilter = 'all'; render(); });
+  document.getElementById('quickUnknownJump').addEventListener('click', () => { state.view = 'explorer'; state.explorerMode = 'stock'; state.explorerFilter = 'unknown'; render(); });
+
+  document.getElementById('btnRescan').addEventListener('click', () => {
+    const statEl = document.getElementById('volumeStats');
+    statEl.textContent = 'C:\\ NTFS · 提权 Helper 正在直读 $MFT ...';
+    setTimeout(() => {
+      statEl.textContent = state.serviceModeV15 ? 'C:\\ NTFS · 哨兵在线 (USN 实时 · 18 MB 内存)' : 'C:\\ NTFS · 扫描 1.6s · 842,412 文件';
+      toast('⚡ NTFS $MFT 扫描完成（耗时 1.6s）');
+    }, 620);
+  });
+
+  document.getElementById('btnTakeSnap').addEventListener('click', openSnapshotModal);
+  document.getElementById('btnTheme').addEventListener('click', () => {
+    const html = document.documentElement;
+    html.dataset.theme = html.dataset.theme === 'dark' ? 'light' : 'dark';
+  });
+
+  document.getElementById('serviceSwitch').addEventListener('click', () => {
+    state.serviceModeV15 = !state.serviceModeV15;
+    document.getElementById('serviceSwitch').classList.toggle('on', state.serviceModeV15);
+    document.getElementById('modeDot').classList.toggle('v1', !state.serviceModeV15);
+    document.getElementById('serviceTitle').textContent = state.serviceModeV15 ? 'V1.5 哨兵守护已开' : 'V1 便携 Helper';
+    document.getElementById('serviceDesc').textContent = state.serviceModeV15
+      ? '轻量 Windows Service 运行中（18 MB 内存）：免 UAC 弹窗 + USN 实时监听，暴涨 >3GB 自动预警。'
+      : 'UI 永远普通权限运行，仅扫 MFT/执行剧本时按需拉起提权 Helper，零常驻。开启预览 V1.5 哨兵模式。';
+    document.getElementById('volumeStats').textContent = state.serviceModeV15
+      ? 'C:\\ NTFS · 哨兵在线 (USN 实时 · 18 MB 内存)'
+      : 'C:\\ NTFS · 扫描 1.8s · 842,190 文件';
+    toast(state.serviceModeV15 ? '🛰️ 已切换预览 V1.5 后台哨兵模式' : '🎒 已切回 V1 便携 Helper 模式');
+    render();
+  });
+
+  document.getElementById('modalBackdrop').addEventListener('click', e => { if (e.target.id === 'modalBackdrop') closeModal(); });
+
+  render();
+})();
+</script>
+</body>
+</html>

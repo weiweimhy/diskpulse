@@ -1,0 +1,31 @@
+[package]
+name = "core-rules"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+readme.workspace = true
+keywords.workspace = true
+categories.workspace = true
+description = "Declarative YAML rule loader, Windows environment path expander, protected blacklist validator, generic structural fingerprints, orphan leftover detection, and local directory profiler for DiskPulse."
+
+[dependencies]
+core-mft = { workspace = true }
+core-protocol = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+serde_yml = { workspace = true }
+sha2 = { workspace = true }
+xxhash-rust = { workspace = true }
+
+[target.'cfg(windows)'.dependencies]
+windows = { workspace = true, features = [
+    "Win32_Foundation",
+    "Win32_Security_Cryptography",
+    "Win32_Security_Cryptography_Catalog",
+    "Win32_Security_WinTrust",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Registry",
+] }

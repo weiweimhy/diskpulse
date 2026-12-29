@@ -1,0 +1,62 @@
+name: YAML Rule Request / 规则补充申请
+description: Suggest a new software cache, build artifact, or migration rule for rules/*.yaml.
+title: "[Rule]: "
+labels: ["rules"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        欢迎为 DiskPulse 的开源声明式规则库贡献新规则！请勿包含真实个人用户名（使用 `%LOCALAPPDATA%`、`%APPDATA%`、`%USERPROFILE%` 等占位符）。
+
+  - type: input
+    id: software
+    attributes:
+      label: Software / Tool Name / 软件或工具名称
+      placeholder: "e.g. Zed Editor / LM Studio / Unreal Engine"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: category
+    attributes:
+      label: Scenario Domain / 场景域
+      options:
+        - ai (AI 工具与模型)
+        - dev (开发工具与构建缓存)
+        - office (办公、邮件与网盘)
+        - social (即时通讯与会议)
+        - entertainment (游戏、影音与创作)
+        - browser (浏览器)
+        - system (Windows 系统大户)
+    validations:
+      required: true
+
+  - type: textarea
+    id: paths
+    attributes:
+      label: Target Path Pattern(s) / 目标路径模式
+      placeholder: |
+        %LOCALAPPDATA%\ExampleApp\Cache
+      render: text
+    validations:
+      required: true
+
+  - type: dropdown
+    id: risk
+    attributes:
+      label: Suggested Risk Level / 建议风险等级
+      options:
+        - safe (🟢 可安全清理且可自动重建)
+        - command (🟡 需通过官方原生命令瘦身)
+        - migrate (🟠 重要大户数据，建议原生迁移/环境变量引流/无损搬家)
+        - forbidden (🔴 不可删除，仅提供识别与说明)
+    validations:
+      required: true
+
+  - type: textarea
+    id: details
+    attributes:
+      label: Impact & Native Migration Details / 清理影响与原生迁移方式
+      description: Explain what happens after deleting/moving this directory and whether an env var or app setting exists.
+    validations:
+      required: true

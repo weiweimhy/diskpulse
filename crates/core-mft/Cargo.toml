@@ -1,0 +1,25 @@
+[package]
+name = "core-mft"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+readme.workspace = true
+keywords.workspace = true
+categories.workspace = true
+description = "NTFS $MFT raw binary parser, flat Arena directory tree builder, fallback walker, and ghost space accounting for DiskPulse."
+
+[dependencies]
+core-protocol = { workspace = true }
+jwalk = { workspace = true }
+serde = { workspace = true }
+
+[target.'cfg(windows)'.dependencies]
+windows = { workspace = true, features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Storage_FileSystem",
+    "Win32_System_IO",
+] }

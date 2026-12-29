@@ -1,0 +1,109 @@
+/*
+ * DiskPulse Design Tokens (Single Source of Truth)
+ * Desktop Precision Workstation — Win11 Mica Light & Deep Slate Dark
+ *
+ * Surface hierarchy (bottom -> top):
+ *   --bg-app -> --bg-rail -> --bg-surface -> --bg-surface-2 -> --bg-hover
+ *
+ * 5-state semantic risk palette (never introduce a 6th risk color):
+ *   1. Safe (可直清):     --green  / --green-bg
+ *   2. Command (专用瘦身): --amber  / --amber-bg
+ *   3. Migrate (建议搬家): --orange / --orange-bg
+ *   4. Forbidden (核心禁删): --red    / --red-bg
+ *   5. Unknown (未识别):   --purple / --purple-bg
+ */
+
+:root,
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  --bg-app: #0b0e14;
+  --bg-rail: #0f131b;
+  --bg-surface: #131822;
+  --bg-surface-2: #19202d;
+  --bg-hover: #202939;
+  --bg-selected: rgba(56, 189, 248, 0.11);
+
+  --border: rgba(255, 255, 255, 0.065);
+  --border-strong: rgba(255, 255, 255, 0.14);
+
+  --text-1: #edf2f9;
+  --text-2: #9aa7ba;
+  --text-3: #8998ae;
+
+  --accent: #38bdf8;
+  --accent-bg: rgba(56, 189, 248, 0.12);
+  --accent-fg: #06131f;
+
+  --green: #10b981;
+  --green-bg: rgba(16, 185, 129, 0.12);
+  --green-fg: #041d12;
+
+  --amber: #f59e0b;
+  --amber-bg: rgba(245, 158, 11, 0.12);
+
+  --orange: #f97316;
+  --orange-bg: rgba(249, 115, 22, 0.12);
+
+  --red: #f43f5e;
+  --red-bg: rgba(244, 63, 94, 0.12);
+
+  --purple: #a78bfa;
+  --purple-bg: rgba(167, 139, 250, 0.12);
+
+  --shadow: 0 14px 36px rgba(0, 0, 0, 0.52);
+  --shadow-popover: 0 12px 32px rgba(0, 0, 0, 0.56), 0 0 0 1px rgba(255, 255, 255, 0.08);
+  --focus-ring: 0 0 0 2px var(--bg-app), 0 0 0 4px var(--accent);
+
+  --radius: 9px;
+  --radius-sm: 6px;
+  --radius-pill: 999px;
+
+  --topbar-height: 42px;
+  --statusbar-height: 26px;
+  --rail-width: 196px;
+
+  --mono: "Cascadia Code", "JetBrains Mono", Consolas, "Courier New", monospace;
+  --sans: "Segoe UI Variable", "Segoe UI", "Microsoft YaHei UI", system-ui, -apple-system, sans-serif;
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+
+  --bg-app: #eef1f6;
+  --bg-rail: #f3f5f9;
+  --bg-surface: #ffffff;
+  --bg-surface-2: #f6f8fb;
+  --bg-hover: #edf2f8;
+  --bg-selected: rgba(3, 105, 161, 0.085);
+
+  --border: rgba(15, 23, 42, 0.075);
+  --border-strong: rgba(15, 23, 42, 0.16);
+
+  --text-1: #0f172a;
+  --text-2: #475569;
+  --text-3: #526075;
+
+  --accent: #0369a1;
+  --accent-bg: rgba(3, 105, 161, 0.09);
+  --accent-fg: #f8fafc;
+
+  --green: #047857;
+  --green-bg: rgba(4, 120, 87, 0.095);
+  --green-fg: #f0fdf4;
+
+  --amber: #b45309;
+  --amber-bg: rgba(180, 83, 9, 0.095);
+
+  --orange: #c2410c;
+  --orange-bg: rgba(194, 65, 12, 0.095);
+
+  --red: #be123c;
+  --red-bg: rgba(190, 18, 60, 0.09);
+
+  --purple: #6d28d9;
+  --purple-bg: rgba(109, 40, 217, 0.09);
+
+  --shadow: 0 12px 30px rgba(15, 23, 42, 0.12);
+  --shadow-popover: 0 12px 32px rgba(15, 23, 42, 0.14), 0 0 0 1px rgba(15, 23, 42, 0.08);
+}

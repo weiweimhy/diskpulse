@@ -1,0 +1,54 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/core-protocol",
+    "crates/core-mft",
+    "crates/core-snapshot",
+    "crates/core-rules",
+    "crates/core-actions",
+    "apps/poc-cli",
+    "apps/cli",
+    "apps/helper",
+    "apps/service",
+    "apps/desktop/src-tauri",
+]
+
+[workspace.package]
+version = "2.0.0"
+edition = "2021"
+rust-version = "1.88"
+license = "MIT"
+authors = ["DiskPulse Contributors"]
+repository = "https://github.com/weiweimhy/diskpulse"
+readme = "README.md"
+keywords = ["windows", "disk", "mft", "ntfs", "cli"]
+categories = ["command-line-utilities", "filesystem", "os::windows-apis"]
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
+
+[workspace.dependencies]
+core-actions = { path = "crates/core-actions" }
+core-mft = { path = "crates/core-mft" }
+core-protocol = { path = "crates/core-protocol" }
+core-rules = { path = "crates/core-rules" }
+core-snapshot = { path = "crates/core-snapshot" }
+diskpulse-helper = { path = "apps/helper" }
+diskpulse-service = { path = "apps/service" }
+jwalk = "0.8"
+rusqlite = { version = "0.43", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+serde_yml = "0.0.12"
+sha2 = "0.11"
+windows = "0.101"
+xxhash-rust = { version = "0.8", features = ["xxh3"] }

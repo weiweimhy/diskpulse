@@ -1,0 +1,70 @@
+name: Bug Report / 缺陷反馈
+description: Report a bug in DiskPulse desktop, helper, sentinel service, or diskpulse-cli.exe.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢反馈！提交前请先脱敏个人用户名、路径或日志片段（请将 `C:\Users\<Name>` 替换为 `%USERPROFILE%`）。
+        如涉及安全漏洞（黑名单绕过、提权越权、路径穿越等），请勿公开发布，请改走 Security Advisory。
+
+  - type: input
+    id: version
+    attributes:
+      label: DiskPulse Version / 版本号
+      description: e.g. v2.0.0-rc.1 or commit hash
+      placeholder: "v2.0.0-rc.1"
+    validations:
+      required: true
+
+  - type: input
+    id: os
+    attributes:
+      label: Windows Version / 系统版本
+      description: e.g. Windows 11 24H2 x64 (Home / Pro)
+      placeholder: "Windows 11 24H2 Pro x64"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: component
+    attributes:
+      label: Affected Component / 受影响组件
+      options:
+        - Desktop UI (diskpulse.exe)
+        - On-demand Helper (diskpulse-helper.exe)
+        - Sentinel Service (DiskPulseSvc.exe)
+        - Headless CLI (diskpulse-cli.exe)
+        - Built-in YAML Rules (rules/*.yaml)
+        - Portable Build / Packaging
+    validations:
+      required: true
+
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to Reproduce / 复现步骤
+      placeholder: |
+        1. 启动 DiskPulse 并扫描 C:
+        2. 进入 ...
+        3. 点击 ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected vs Actual Behavior / 预期与实际表现
+      placeholder: |
+        预期：...
+        实际：...
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Redacted Logs or CLI Output / 脱敏日志或 CLI 输出（可选）
+      description: Use `--redact-paths` when capturing `diskpulse-cli` output.
+      render: text

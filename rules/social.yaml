@@ -1,0 +1,362 @@
+# DiskPulse 内置规则库 · 即时通讯、视频会议与团队协作（20 条）
+# 规范：docs/specs/04-V1.2全域规则图谱与软件归属规格.md
+# 原则：
+# - 既有 9 条 IM 规则保留 `im-*` 稳定 ID，防止破坏存量个人规则覆盖；新增社交协作规则采用 `social-*`。
+# - 仅对明确的纯缓存/缩略图/临时日志子目录标 safe（🟢）。
+# - 聊天记录与接收文件主目录一律标 migrate（🟠），严禁提供 quarantine，优先引导官方内置原生迁移。
+
+rules:
+  - id: im-wechat-cache
+    name: 微信本地图片缓存与临时文件
+    category: social
+    risk_level: safe
+    match:
+      paths:
+        - "%USERPROFILE%\\Documents\\WeChat Files\\*\\FileStorage\\Cache"
+        - "%USERPROFILE%\\Documents\\WeChat Files\\*\\FileStorage\\Sns\\Cache"
+        - "%USERPROFILE%\\Documents\\WeChat Files\\*\\FileStorage\\Temp"
+        - "%USERPROFILE%\\Documents\\xwechat_files\\*\\cache"
+        - "%APPDATA%\\Tencent\\WeChat\\xplugin\\Plugins\\RadiumWMPF\\*\\extracted\\runtime\\Cache"
+        - "%APPDATA%\\Tencent\\xwechat\\log"
+        - "%APPDATA%\\Tencent\\xwechat\\temp"
+        - "%APPDATA%\\Tencent\\xwechat\\crashinfo"
+        - "%APPDATA%\\Tencent\\xwechat\\xplugin\\Plugins\\RadiumWMPF\\*\\extracted\\runtime\\Cache"
+    explain:
+      summary: "微信桌面版（含 3.x 与 4.x xwechat）产生的图片缩略图、朋友圈、日志崩溃转储与小程序运行时临时缓存。"
+      impact: "仅清理可再生的临时缓存与日志，绝不触碰聊天记录数据库（Msg）与已接收的办公文档原件。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+
+  - id: im-xwechat-runtime-data
+    name: 新版微信 4.x 客户端运行组件与本地数据（xwechat）
+    category: social
+    risk_level: migrate
+    match:
+      paths:
+        - "%APPDATA%\\Tencent\\xwechat\\xplugin"
+        - "%APPDATA%\\Tencent\\xwechat\\radium"
+        - "%APPDATA%\\Tencent\\xwechat\\all_users"
+    explain:
+      summary: "新版微信 4.x 在 AppData\\Roaming\\Tencent\\xwechat 存放的小程序多版本运行组件（xplugin/radium）与账号配置数据，升级累积可达数 GB。"
+      impact: "包含小程序活跃运行时与本地账号状态，严禁直接当作垃圾全删；建议优先在微信设置中清理存储空间，或完全退出微信后无损搬家。"
+    actions:
+      - type: native_move
+        label: "在微信 4.x「设置 → 存储空间」清理缓存与旧组件"
+        guide: "打开微信 4.x → 设置 → 通用/存储空间 → 清理缓存；如需腾出 C 盘，彻底退出微信后对 xplugin/radium 执行搬家或移除已淘汰旧版本号子目录。"
+      - type: migrate
+        label: "无损搬家（事务性 Junction 兜底）"
+        default_subdir: "IMData\\WeChat4Runtime"
+
+  - id: im-wechat-files
+    name: 微信个人聊天数据与文件主目录
+    category: social
+    risk_level: migrate
+    match:
+      paths:
+        - "%USERPROFILE%\\Documents\\WeChat Files"
+        - "%USERPROFILE%\\Documents\\xwechat_files"
+    explain:
+      summary: "微信默认存放于 C 盘「文档」下的全部聊天记录、接收文件、图片与视频，极易膨胀至 20–100+ GB。"
+      impact: "包含重要个人与工作记录，严禁直接删除；强烈建议优先使用微信内置「更改文件管理位置」原生迁移至其他盘。"
+    actions:
+      - type: native_move
+        label: "使用微信内置「文件管理 → 更改」原生迁移"
+        guide: "打开微信电脑版 → 左下角菜单 → 设置 → 文件管理 → 点击「更改」选择其他盘目录，等待微信自动完成迁移并重启。"
+      - type: migrate
+        label: "无损搬家（事务性 Junction 兜底）"
+        default_subdir: "IMData\\WeChat"
+
+  - id: im-wecom-cache
+    name: 企业微信全局缓存与运行日志
+    category: social
+    risk_level: safe
+    match:
+      paths:
+        - "%USERPROFILE%\\Documents\\WXWork\\Global\\Cache"
+        - "%APPDATA%\\Tencent\\WXWork\\Log"
+    explain:
+      summary: "企业微信桌面端生成的全局界面缓存与运行日志（不包含各账号 WXWork\\<AccountID>\\Cache 下的接收文件、聊天图片与视频附件）。"
+      impact: "清理仅影响全局界面缓存与排障日志，不触及聊天记录与账号目录内已下载的工作附件；如需清理或迁移账号文件请使用「企业微信本地聊天与文件主目录」规则。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+
+  - id: im-wecom-data
+    name: 企业微信本地聊天与文件主目录
+    category: social
+    risk_level: migrate
+    match:
+      paths:
+        - "%USERPROFILE%\\Documents\\WXWork"
+    explain:
+      summary: "企业微信在 C 盘默认保存的企业会话记录、群文件与会议素材。"
+      impact: "属于重要办公数据，严禁直删；建议优先通过企业微信内置设置更改文件存储位置。"
+    actions:
+      - type: native_move
+        label: "使用企业微信内置「文档/文件管理」原生迁移"
+        guide: "打开企业微信 → 设置 → 文档/文件管理 → 修改文件存储位置至数据盘并自动迁移。"
+      - type: migrate
+        label: "无损搬家（事务性 Junction 兜底）"
+        default_subdir: "IMData\\WXWork"
+
+  - id: im-qq-cache
+    name: QQ / NTQQ 缩略图与临时缓存
+    category: social
+    risk_level: safe
+    match:
+      paths:
+        - "%USERPROFILE%\\Documents\\Tencent Files\\*\\nt_qq\\nt_data\\Pic\\*\\Thumb"
+        - "%APPDATA%\\Tencent\\QQ\\Temp"
+        - "%LOCALAPPDATA%\\Tencent\\QQ\\Cache"
+    explain:
+      summary: "QQ / NTQQ 图片缩略图与临时中转目录（不触碰群聊原图 Image\\Group2 与聊天记录库）。"
+      impact: "清理不影响本地聊天文本记录、已保存群原图与个人接收的办公文档。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+
+  - id: im-qq-data
+    name: QQ / NTQQ 个人消息与文件主目录
+    category: social
+    risk_level: migrate
+    match:
+      paths:
+        - "%USERPROFILE%\\Documents\\Tencent Files"
+    explain:
+      summary: "QQ 默认存放于 C 盘「文档」的账号聊天记录、图片、视频与接收文件总目录。"
+      impact: "包含重要历史消息与文件，严禁直删；建议优先使用 QQ 设置内置迁移功能迁往其他盘。"
+    actions:
+      - type: native_move
+        label: "使用 QQ 设置「文件管理 → 更改」原生迁移"
+        guide: "打开 QQ → 设置 → 存储管理/文件管理 → 更改个人文件夹路径至数据盘，按提示自动迁移数据。"
+      - type: migrate
+        label: "无损搬家（事务性 Junction 兜底）"
+        default_subdir: "IMData\\QQ"
+
+  - id: im-dingtalk-cache
+    name: 钉钉本地缓存与运行日志
+    category: social
+    risk_level: safe
+    match:
+      paths:
+        - "%APPDATA%\\DingTalk\\*\\Cache"
+        - "%APPDATA%\\DingTalk\\Cache"
+        - "%APPDATA%\\DingTalk\\GPUCache"
+        - "%APPDATA%\\DingTalk\\logs"
+        - "%LOCALAPPDATA%\\DingTalk\\Cache"
+    explain:
+      summary: "钉钉桌面客户端产生的界面渲染缓存、媒体临时缓存与诊断日志。"
+      impact: "清理不影响账号登录状态、聊天记录与钉盘文档。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+
+  - id: im-dingtalk-files
+    name: 钉钉本地文件与媒体存储目录
+    category: social
+    risk_level: migrate
+    match:
+      paths:
+        - "%USERPROFILE%\\Documents\\DingTalk"
+    explain:
+      summary: "钉钉默认下载到本地 C 盘的群文件、审批附件与办公资料目录。"
+      impact: "包含个人接收的工作文件，建议在钉钉设置中更改默认文件存储位置或执行无损搬家。"
+    actions:
+      - type: native_move
+        label: "在钉钉设置中更改文件存储位置"
+        guide: "打开钉钉 → 头像 → 系统设置 → 通用/文件管理 → 修改文件默认保存目录至其他盘。"
+      - type: migrate
+        label: "无损搬家（事务性 Junction 兜底）"
+        default_subdir: "IMData\\DingTalk"
+
+  - id: im-feishu-cache
+    name: 飞书 / Lark 桌面端缓存与日志
+    category: social
+    risk_level: safe
+    match:
+      paths:
+        - "%APPDATA%\\LarkShell\\sdk_storage\\*\\cache"
+        - "%APPDATA%\\LarkShell\\Cache"
+        - "%APPDATA%\\LarkShell\\Code Cache"
+        - "%APPDATA%\\LarkShell\\GPUCache"
+        - "%LOCALAPPDATA%\\LarkShell\\Cache"
+    explain:
+      summary: "飞书（LarkShell）桌面端在线文档与消息界面产生的浏览器内核缓存及媒体缓存。"
+      impact: "清理不影响登录态与云端同步的飞书文档/消息，打开大型文档时按需重新缓存。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+
+  - id: social-telegram-cache
+    name: Telegram Desktop 媒体与图片缓存
+    category: social
+    risk_level: safe
+    match:
+      paths:
+        - "%APPDATA%\\Telegram Desktop\\tdata\\user_data\\cache"
+        - "%APPDATA%\\Telegram Desktop\\tdata\\user_data\\media_cache"
+    explain:
+      summary: "Telegram 桌面版在 tdata\\user_data 下缓存的频道图片、语音与视频临时分片，群组活跃时常达数十 GB。"
+      impact: "精确限定于可重建的媒体缓存子目录，绝不触碰 tdata 根目录账号会话密钥与本地设置，清理后滚动聊天记录时按需从云端重拉。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+
+  - id: social-telegram-data
+    name: Telegram Desktop 本地数据与下载主目录
+    category: social
+    risk_level: migrate
+    match:
+      paths:
+        - "%APPDATA%\\Telegram Desktop"
+        - "%USERPROFILE%\\Downloads\\Telegram Desktop"
+    explain:
+      summary: "Telegram Desktop 的账号数据目录（含 tdata 会话凭据）及默认接收下载文件夹。"
+      impact: "包含登录会话与个人下载文件，严禁当作缓存直接删除；推荐在 Telegram 设置中限制本地缓存上限并修改下载路径，或退出后无损搬家。"
+    actions:
+      - type: native_move
+        label: "在 Telegram 设置中调整缓存上限与下载目录"
+        guide: "打开 Telegram → 设置 → 高级 → 管理本地存储（限制最大缓存体积并清理），并在「下载路径」将默认保存目录改至其他盘。"
+      - type: migrate
+        label: "无损搬家（事务性 Junction 兜底）"
+        default_subdir: "IMData\\Telegram"
+
+  - id: social-discord-cache
+    name: Discord 客户端网页与 GPU 缓存
+    category: social
+    risk_level: safe
+    match:
+      paths:
+        - "%APPDATA%\\discord\\Cache"
+        - "%APPDATA%\\discord\\Code Cache"
+        - "%APPDATA%\\discord\\GPUCache"
+        - "%APPDATA%\\discord\\DawnCache"
+    explain:
+      summary: "Discord 桌面客户端浏览频道图片、表情与视频时生成的 Chromium 磁盘缓存与 GPU 着色器缓存。"
+      impact: "严格避开 Local Storage、Session Storage 与登录凭据，清理后不影响账号登录与频道设置。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+
+  - id: social-tencent-meeting-cache
+    name: 腾讯会议客户端缓存与诊断日志
+    category: social
+    risk_level: safe
+    match:
+      paths:
+        - "%APPDATA%\\Tencent\\WeMeet\\Global\\Log"
+        - "%LOCALAPPDATA%\\Tencent\\WeMeet\\Cache"
+    explain:
+      summary: "腾讯会议（WeMeet）桌面客户端产生的音视频诊断日志与界面资源缓存。"
+      impact: "精确避开个人本地会议录制视频目录，清理不影响账号登录与会议日程。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+
+  - id: social-tencent-meeting-recordings
+    name: 腾讯会议本地录制视频目录
+    category: social
+    risk_level: migrate
+    match:
+      paths:
+        - "%USERPROFILE%\\Documents\\WeMeet"
+    explain:
+      summary: "腾讯会议默认保存在 C 盘「文档」中的本地会议录屏文件（MP4）与共享附件，单场高清录屏可达数 GB。"
+      impact: "包含重要会议影像资料严禁直接删除；建议在腾讯会议设置中修改本地录制保存位置，或无损搬家至其他盘。"
+    actions:
+      - type: native_move
+        label: "在腾讯会议「设置 → 录制」修改本地录制目录"
+        guide: "打开腾讯会议 → 设置 → 录制 → 更改本地录制保存位置至其他盘，并平移历史录屏文件。"
+      - type: migrate
+        label: "无损搬家（事务性 Junction 兜底）"
+        default_subdir: "IMData\\WeMeetRecordings"
+
+  - id: social-zoom-cache
+    name: Zoom 客户端运行日志与内嵌网页缓存
+    category: social
+    risk_level: safe
+    match:
+      paths:
+        - "%APPDATA%\\Zoom\\logs"
+        - "%APPDATA%\\Zoom\\data\\CefCache"
+    explain:
+      summary: "Zoom 桌面端产生的音视频排障日志与内嵌 Chromium（CEF）缓存目录。"
+      impact: "不触碰本地会议录制文件与虚拟背景素材，清理安全。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+
+  - id: social-zoom-recordings
+    name: Zoom 本地会议录制文件目录
+    category: social
+    risk_level: migrate
+    match:
+      paths:
+        - "%USERPROFILE%\\Documents\\Zoom"
+    explain:
+      summary: "Zoom 默认存放在 C 盘「文档」的本地会议录像、音频轨与聊天记录导出文件。"
+      impact: "包含用户录制的视频资料严禁直接删除；建议在 Zoom 设置中更改录制保存路径或无损搬家。"
+    actions:
+      - type: native_move
+        label: "在 Zoom「设置 → 录制」修改本地录制路径"
+        guide: "打开 Zoom → 设置 → 录制 → 点击「更改」选择其他盘目录，并平移历史录像文件夹。"
+      - type: migrate
+        label: "无损搬家（事务性 Junction 兜底）"
+        default_subdir: "IMData\\ZoomRecordings"
+
+  - id: social-slack-cache
+    name: Slack 客户端网页与 Service Worker 缓存
+    category: social
+    risk_level: safe
+    match:
+      paths:
+        - "%APPDATA%\\Slack\\Cache"
+        - "%APPDATA%\\Slack\\Code Cache"
+        - "%APPDATA%\\Slack\\GPUCache"
+        - "%APPDATA%\\Slack\\Service Worker\\CacheStorage"
+        - "%APPDATA%\\Slack\\logs"
+    explain:
+      summary: "Slack 桌面端（Electron）浏览多工作区频道附件时积累的网页缓存、Service Worker 缓存与运行日志。"
+      impact: "避开工作区会话凭据与本地设置，清理后重启按需从云端重新加载缓存。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+
+  - id: social-teams-cache
+    name: Microsoft Teams（经典版）桌面端缓存
+    category: social
+    risk_level: safe
+    match:
+      paths:
+        - "%APPDATA%\\Microsoft\\Teams\\Cache"
+        - "%APPDATA%\\Microsoft\\Teams\\Code Cache"
+        - "%APPDATA%\\Microsoft\\Teams\\GPUCache"
+        - "%APPDATA%\\Microsoft\\Teams\\blob_storage"
+        - "%APPDATA%\\Microsoft\\Teams\\Service Worker\\CacheStorage"
+    explain:
+      summary: "经典桌面版 Microsoft Teams 产生的网页缓存、Blob 媒体缓存与 Service Worker 缓存（新版 MSIX Teams 位于受保护的 Packages\\MSTeams_*，严格不纳入直清）。"
+      impact: "清理不影响云端消息、日程与登录状态，退出 Teams 后清理最彻底。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+
+  - id: social-feishu-data
+    name: 飞书 / Lark 本地消息存储与接收文件目录
+    category: social
+    risk_level: migrate
+    match:
+      paths:
+        - "%APPDATA%\\LarkShell\\sdk_storage"
+        - "%USERPROFILE%\\Documents\\Feishu"
+        - "%USERPROFILE%\\Documents\\Lark"
+    explain:
+      summary: "飞书 / Lark 桌面端在 C 盘保存的本地 SDK 消息数据库、离线图片资源及默认下载接收的工作文件。"
+      impact: "包含本地消息缓存与个人下载的工作文档，严禁直接整目录删除；建议在飞书设置中修改文件下载路径，或退出后无损搬家。"
+    actions:
+      - type: native_move
+        label: "在飞书「设置 → 通用/文件管理」修改下载与存储目录"
+        guide: "打开飞书 → 点击头像 → 设置 → 通用，修改「文件下载保存位置」至其他盘，并按需平移历史下载文件。"
+      - type: migrate
+        label: "无损搬家（事务性 Junction 兜底）"
+        default_subdir: "IMData\\Feishu"

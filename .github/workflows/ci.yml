@@ -1,0 +1,102 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  repo-hygiene:
+    name: Repository Hygiene & Ledger Gate
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Run OSS repository hygiene checks
+        shell: pwsh
+        run: pwsh -File scripts/check-oss-hygiene.ps1
+
+      - name: Verify review ledger release gate
+        shell: pwsh
+        run: pwsh -File scripts/verify-review-ledger.ps1 -Mode release-gate -SkipGitScopeCheck
+
+  rust:
+    name: Rust Fmt, Clippy, Doc & Workspace Tests
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Cache Cargo dependencies and artifacts
+        uses: Swatinem/rust-cache@v2
+
+      - name: Check formatting (rustfmt)
+        shell: pwsh
+        run: cargo fmt --all -- --check
+
+      - name: Run Clippy with warnings denied
+        shell: pwsh
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Build Rustdoc with warnings denied
+        shell: pwsh
+        env:
+          RUSTDOCFLAGS: "-D warnings"
+        run: cargo doc --workspace --no-deps
+
+      - name: Run Rust workspace test suite
+        shell: pwsh
+        run: cargo test --workspace
+
+  frontend:
+    name: Frontend Typecheck, Tests & Production Build
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: apps/desktop/pnpm-lock.yaml
+
+      - name: Install frontend dependencies
+        shell: pwsh
+        run: pnpm --dir apps/desktop install --frozen-lockfile
+
+      - name: Run TypeScript typecheck
+        shell: pwsh
+        run: pnpm --dir apps/desktop typecheck
+
+      - name: Run Vitest unit & component tests
+        shell: pwsh
+        run: pnpm --dir apps/desktop test:run
+
+      - name: Build production frontend assets
+        shell: pwsh
+        run: pnpm --dir apps/desktop build

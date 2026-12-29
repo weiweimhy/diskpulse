@@ -1,0 +1,122 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <title>DiskPulse App Icon</title>
+  <defs>
+    <!-- Deep slate precision workstation chassis -->
+    <linearGradient id="bg-surface" x1="0" y1="24" x2="0" y2="488" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#19253B" />
+      <stop offset="50%" stop-color="#0F1624" />
+      <stop offset="100%" stop-color="#090D16" />
+    </linearGradient>
+
+    <radialGradient id="top-ambient" cx="256" cy="92" r="280" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.20" />
+      <stop offset="60%" stop-color="#38BDF8" stop-opacity="0.04" />
+      <stop offset="100%" stop-color="#38BDF8" stop-opacity="0" />
+    </radialGradient>
+
+    <!-- Inner precision bezel (stays strictly inside chassis silhouette) -->
+    <linearGradient id="rim-stroke" x1="256" y1="26" x2="256" y2="486" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#7DD3FC" stop-opacity="0.36" />
+      <stop offset="45%" stop-color="#38BDF8" stop-opacity="0.14" />
+      <stop offset="100%" stop-color="#1E293B" stop-opacity="0.55" />
+    </linearGradient>
+
+    <!-- Recessed platter disc -->
+    <radialGradient id="platter-disc" cx="256" cy="236" r="154" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1B2942" />
+      <stop offset="72%" stop-color="#121B2C" />
+      <stop offset="100%" stop-color="#0C121F" />
+    </radialGradient>
+
+    <!-- Smooth off-axis sector sheen -->
+    <radialGradient id="sector-sheen" cx="344" cy="172" r="170" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.16" />
+      <stop offset="55%" stop-color="#38BDF8" stop-opacity="0.05" />
+      <stop offset="100%" stop-color="#38BDF8" stop-opacity="0" />
+    </radialGradient>
+
+    <!-- Primary storage capacity arc (crisp titanium silver) -->
+    <linearGradient id="arc-capacity" x1="126" y1="124" x2="352" y2="380" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F8FAFC" />
+      <stop offset="55%" stop-color="#E2E8F0" />
+      <stop offset="100%" stop-color="#94A3B8" />
+    </linearGradient>
+
+    <!-- Active incremental / reclaimable capacity arc (electric cyan) -->
+    <linearGradient id="arc-delta" x1="240" y1="404" x2="384" y2="332" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0284C7" />
+      <stop offset="100%" stop-color="#22D3EE" />
+    </linearGradient>
+
+    <!-- Telemetry pulse gradient -->
+    <linearGradient id="pulse-grad" x1="150" y1="256" x2="368" y2="256" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0EA5E9" />
+      <stop offset="35%" stop-color="#38BDF8" />
+      <stop offset="52%" stop-color="#A5F3FC" />
+      <stop offset="76%" stop-color="#22D3EE" />
+      <stop offset="100%" stop-color="#38BDF8" />
+    </linearGradient>
+
+    <!-- Soft ambient glow behind pulse -->
+    <filter id="pulse-glow" x="-25%" y="-30%" width="150%" height="160%">
+      <feDropShadow dx="0" dy="0" stdDeviation="6.5" flood-color="#38BDF8" flood-opacity="0.45" />
+    </filter>
+  </defs>
+
+  <g id="layer-bg">
+    <rect x="24" y="24" width="464" height="464" rx="104" ry="104" fill="url(#bg-surface)" />
+    <rect x="24" y="24" width="464" height="464" rx="104" ry="104" fill="url(#top-ambient)" />
+    <rect x="27" y="27" width="458" height="458" rx="101" ry="101" fill="none" stroke="url(#rim-stroke)" stroke-width="2.5" />
+  </g>
+
+  <g id="layer-nodes">
+    <!-- Recessed storage platter disc -->
+    <circle cx="256" cy="256" r="146" fill="url(#platter-disc)" />
+    <circle cx="256" cy="256" r="130" fill="url(#sector-sheen)" />
+
+    <!-- Inner magnetic track groove -->
+    <circle cx="256" cy="256" r="94" fill="none" stroke="#38BDF8" stroke-opacity="0.14" stroke-width="2" />
+
+    <!-- Recessed capacity track groove (296 deg: 32 deg -> 328 deg clockwise) -->
+    <path
+      d="M 379.8 333.4 A 146 146 0 1 1 379.8 178.6"
+      fill="none"
+      stroke="#1E293B"
+      stroke-width="20"
+      stroke-linecap="round"
+    />
+
+    <!-- Primary used space arc: 120 deg -> 328 deg (208 deg) -->
+    <path
+      d="M 183.0 382.4 A 146 146 0 1 1 379.8 178.6"
+      fill="none"
+      stroke="url(#arc-capacity)"
+      stroke-width="32"
+      stroke-linecap="round"
+    />
+
+    <!-- Reclaimable / delta arc: 34 deg -> 88 deg -->
+    <path
+      d="M 377.0 337.6 A 146 146 0 0 1 261.1 401.9"
+      fill="none"
+      stroke="url(#arc-delta)"
+      stroke-width="32"
+      stroke-linecap="round"
+    />
+
+    <!-- Telemetry pulse wave: clean separation from sentinel beacon even at 32x32 / 16x16 -->
+    <g filter="url(#pulse-glow)">
+      <path
+        d="M 156 256 L 186 256 L 212 296 L 250 174 L 290 326 L 318 256 L 352 256"
+        fill="none"
+        stroke="url(#pulse-grad)"
+        stroke-width="28"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      />
+      <!-- Precision sentinel beacon aligned directly on the r=146 platter orbit (256 + 146 = 402) -->
+      <circle cx="402" cy="256" r="22" fill="#38BDF8" fill-opacity="0.22" />
+      <circle cx="402" cy="256" r="14" fill="#67E8F9" />
+    </g>
+  </g>
+</svg>

@@ -1,0 +1,220 @@
+# DiskPulse 内置规则库 · 主流浏览器磁盘缓存（13 条）
+# 规范：docs/specs/04-V1.2全域规则图谱与软件归属规格.md
+# 原则：仅匹配纯磁盘/字节码/GPU/ServiceWorker 缓存子目录，严禁触碰 Cookies、Login Data、Bookmarks 与扩展配置。
+
+rules:
+  - id: browser-chrome-cache
+    name: Google Chrome 浏览器磁盘缓存
+    category: browser
+    risk_level: safe
+    match:
+      paths:
+        - "%LOCALAPPDATA%\\Google\\Chrome\\User Data\\*\\Cache\\Cache_Data"
+        - "%LOCALAPPDATA%\\Google\\Chrome\\User Data\\*\\Code Cache"
+        - "%LOCALAPPDATA%\\Google\\Chrome\\User Data\\*\\GPUCache"
+        - "%LOCALAPPDATA%\\Google\\Chrome\\User Data\\*\\Service Worker\\CacheStorage"
+    explain:
+      summary: "Chrome 各 Profile 积累的网页静态资源缓存、V8 字节码缓存、GPU 缓存与离线网页缓存。"
+      impact: "严禁触碰书签、密码库与 Cookies，清理后仅首次访问网页时重新加载静态资源。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+
+  - id: browser-edge-cache
+    name: Microsoft Edge 浏览器磁盘缓存
+    category: browser
+    risk_level: safe
+    match:
+      paths:
+        - "%LOCALAPPDATA%\\Microsoft\\Edge\\User Data\\*\\Cache\\Cache_Data"
+        - "%LOCALAPPDATA%\\Microsoft\\Edge\\User Data\\*\\Code Cache"
+        - "%LOCALAPPDATA%\\Microsoft\\Edge\\User Data\\*\\GPUCache"
+        - "%LOCALAPPDATA%\\Microsoft\\Edge\\User Data\\*\\Service Worker\\CacheStorage"
+    explain:
+      summary: "Microsoft Edge 各配置文件长期浏览积累的网页媒体缓存、代码缓存与 GPU 缓存。"
+      impact: "不影响收藏夹、已保存密码、登录态与已安装扩展。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+
+  - id: browser-firefox-cache
+    name: Mozilla Firefox 浏览器磁盘缓存
+    category: browser
+    risk_level: safe
+    match:
+      paths:
+        - "%LOCALAPPDATA%\\Mozilla\\Firefox\\Profiles\\*\\cache2"
+        - "%LOCALAPPDATA%\\Mozilla\\Firefox\\Profiles\\*\\startupCache"
+        - "%LOCALAPPDATA%\\Mozilla\\Firefox\\Profiles\\*\\thumbnails"
+    explain:
+      summary: "Firefox 存放在 Local AppData 下的网页缓存（cache2）、启动缓存与新标签页缩略图。"
+      impact: "绝不触碰 Roaming 下的书签、密码（logins.json）与扩展配置。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+
+  - id: browser-brave-cache
+    name: Brave 浏览器磁盘缓存
+    category: browser
+    risk_level: safe
+    match:
+      paths:
+        - "%LOCALAPPDATA%\\BraveSoftware\\Brave-Browser\\User Data\\*\\Cache\\Cache_Data"
+        - "%LOCALAPPDATA%\\BraveSoftware\\Brave-Browser\\User Data\\*\\Code Cache"
+        - "%LOCALAPPDATA%\\BraveSoftware\\Brave-Browser\\User Data\\*\\GPUCache"
+    explain:
+      summary: "Brave 浏览器各 Profile 的网页静态缓存、脚本字节码缓存与 GPU 着色器缓存。"
+      impact: "清理不影响书签、钱包数据、扩展与登录状态。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+
+  - id: browser-vivaldi-cache
+    name: Vivaldi 浏览器磁盘缓存
+    category: browser
+    risk_level: safe
+    match:
+      paths:
+        - "%LOCALAPPDATA%\\Vivaldi\\User Data\\*\\Cache\\Cache_Data"
+        - "%LOCALAPPDATA%\\Vivaldi\\User Data\\*\\Code Cache"
+        - "%LOCALAPPDATA%\\Vivaldi\\User Data\\*\\GPUCache"
+    explain:
+      summary: "Vivaldi 浏览器产生的网页缓存、V8 字节码缓存与 GPU 渲染缓存。"
+      impact: "清理不影响标签页工作区、书签、笔记与账号设置。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+
+  - id: browser-opera-cache
+    name: Opera / Opera GX 浏览器磁盘缓存
+    category: browser
+    risk_level: safe
+    match:
+      paths:
+        - "%LOCALAPPDATA%\\Opera Software\\Opera Stable\\Cache\\Cache_Data"
+        - "%LOCALAPPDATA%\\Opera Software\\Opera Stable\\Code Cache"
+        - "%LOCALAPPDATA%\\Opera Software\\Opera GX Stable\\Cache\\Cache_Data"
+        - "%LOCALAPPDATA%\\Opera Software\\Opera GX Stable\\Code Cache"
+    explain:
+      summary: "Opera 与 Opera GX 桌面浏览器生成的网页静态缓存与代码缓存。"
+      impact: "清理不影响书签、快速拨号与登录会话。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+
+  - id: browser-qqbrowser-cache
+    name: QQ 浏览器磁盘缓存
+    category: browser
+    risk_level: safe
+    match:
+      paths:
+        - "%LOCALAPPDATA%\\Tencent\\QQBrowser\\User Data\\*\\Cache\\Cache_Data"
+        - "%LOCALAPPDATA%\\Tencent\\QQBrowser\\User Data\\*\\Code Cache"
+        - "%LOCALAPPDATA%\\Tencent\\QQBrowser\\User Data\\*\\GPUCache"
+    explain:
+      summary: "QQ 浏览器各配置文件长期浏览积累的网页资源缓存、V8 字节码缓存与 GPU 渲染缓存。"
+      impact: "严格避开书签、Cookies、Login Data 与扩展配置，清理安全。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+
+  - id: browser-360-cache
+    name: 360 安全浏览器 / 360 极速浏览器磁盘缓存
+    category: browser
+    risk_level: safe
+    match:
+      paths:
+        - "%APPDATA%\\360se6\\User Data\\*\\Cache\\Cache_Data"
+        - "%LOCALAPPDATA%\\360ChromeX\\Chrome\\User Data\\*\\Cache\\Cache_Data"
+        - "%LOCALAPPDATA%\\360Chrome\\Chrome\\User Data\\*\\Cache\\Cache_Data"
+    explain:
+      summary: "360 安全浏览器与 360 极速浏览器（含极速 X）各 Profile 积累的网页静态磁盘缓存。"
+      impact: "仅匹配纯网页磁盘缓存目录，绝不触碰收藏夹、账号数据与登录凭据。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+
+  - id: browser-quark-cache
+    name: 夸克浏览器 PC 版磁盘缓存
+    category: browser
+    risk_level: safe
+    match:
+      paths:
+        - "%LOCALAPPDATA%\\Quark\\User Data\\*\\Cache\\Cache_Data"
+        - "%LOCALAPPDATA%\\Quark\\User Data\\*\\Code Cache"
+        - "%LOCALAPPDATA%\\Quark\\User Data\\*\\GPUCache"
+    explain:
+      summary: "夸克 PC 浏览器各配置文件产生的网页静态缓存、脚本字节码缓存与 GPU 缓存。"
+      impact: "严格避开账号登录态、收藏夹与扩展配置，清理后按需重建。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+
+  - id: browser-sogou-cache
+    name: 搜狗高速浏览器磁盘缓存
+    category: browser
+    risk_level: safe
+    match:
+      paths:
+        - "%APPDATA%\\SogouExplorer\\Webkit\\Cache"
+        - "%LOCALAPPDATA%\\SogouExplorer\\User Data\\*\\Cache\\Cache_Data"
+    explain:
+      summary: "搜狗高速浏览器 Webkit 与 Chromium 内核产生的网页静态缓存文件。"
+      impact: "清理不触碰收藏夹、已保存密码与个人浏览器配置。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+
+  - id: browser-zen-cache
+    name: Zen Browser 浏览器磁盘缓存
+    category: browser
+    risk_level: safe
+    match:
+      paths:
+        - "%LOCALAPPDATA%\\zen\\Profiles\\*\\cache2"
+        - "%LOCALAPPDATA%\\zen\\Profiles\\*\\startupCache"
+        - "%LOCALAPPDATA%\\zen\\Profiles\\*\\thumbnails"
+    explain:
+      summary: "Zen Browser（Gecko 内核）存放在 Local AppData 下的网页磁盘缓存、启动缓存与缩略图缓存。"
+      impact: "绝不触碰 Roaming 下的工作区、书签、已保存密码与扩展配置。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+
+  - id: browser-chromium-canary-cache
+    name: Chrome Canary / Chromium 开源版磁盘缓存
+    category: browser
+    risk_level: safe
+    match:
+      paths:
+        - "%LOCALAPPDATA%\\Google\\Chrome SxS\\User Data\\*\\Cache\\Cache_Data"
+        - "%LOCALAPPDATA%\\Google\\Chrome SxS\\User Data\\*\\Code Cache"
+        - "%LOCALAPPDATA%\\Google\\Chrome SxS\\User Data\\*\\GPUCache"
+        - "%LOCALAPPDATA%\\Chromium\\User Data\\*\\Cache\\Cache_Data"
+        - "%LOCALAPPDATA%\\Chromium\\User Data\\*\\Code Cache"
+        - "%LOCALAPPDATA%\\Chromium\\User Data\\*\\GPUCache"
+    explain:
+      summary: "前端与浏览器开发者常用的 Chrome Canary（Chrome SxS）及 Chromium 各配置文件产生的网页与字节码缓存。"
+      impact: "严格避开书签、Cookies、Login Data 与本地调试扩展。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+
+  - id: browser-edge-beta-dev-cache
+    name: Microsoft Edge Beta / Dev 预览频道磁盘缓存
+    category: browser
+    risk_level: safe
+    match:
+      paths:
+        - "%LOCALAPPDATA%\\Microsoft\\Edge Beta\\User Data\\*\\Cache\\Cache_Data"
+        - "%LOCALAPPDATA%\\Microsoft\\Edge Beta\\User Data\\*\\Code Cache"
+        - "%LOCALAPPDATA%\\Microsoft\\Edge Beta\\User Data\\*\\GPUCache"
+        - "%LOCALAPPDATA%\\Microsoft\\Edge Dev\\User Data\\*\\Cache\\Cache_Data"
+        - "%LOCALAPPDATA%\\Microsoft\\Edge Dev\\User Data\\*\\Code Cache"
+        - "%LOCALAPPDATA%\\Microsoft\\Edge Dev\\User Data\\*\\GPUCache"
+    explain:
+      summary: "Microsoft Edge Beta 与 Dev 频道各 Profile 积累的网页资源、V8 字节码与 GPU 缓存。"
+      impact: "清理不影响收藏夹、密码与登录会话。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"

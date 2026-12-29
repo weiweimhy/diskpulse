@@ -1,0 +1,17 @@
+[package]
+name = "core-protocol"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+readme.workspace = true
+keywords.workspace = true
+categories.workspace = true
+description = "Shared DTOs, volume accounting structures, snapshot/diff types, path_hash contract, and portable data directory probe for DiskPulse."
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+xxhash-rust = { workspace = true }

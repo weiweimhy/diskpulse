@@ -1,0 +1,365 @@
+# DiskPulse 内置规则库 · 创作影音、剪辑软件、游戏平台与安卓模拟器（22 条）
+# 规范：docs/specs/04-V1.2全域规则图谱与软件归属规格.md
+# 原则：
+# - 仅对可重建媒体/网页/着色器缓存标 safe（🟢），绝不触碰剪辑工程草稿、游戏存档或反作弊核心目录。
+
+rules:
+  - id: ent-adobe-media-cache
+    name: Adobe Premiere / After Effects 媒体缓存
+    category: entertainment
+    risk_level: safe
+    match:
+      paths:
+        - "%APPDATA%\\Adobe\\Common\\Media Cache"
+        - "%APPDATA%\\Adobe\\Common\\Media Cache Files"
+        - "%APPDATA%\\Adobe\\Common\\Peak Files"
+    explain:
+      summary: "Adobe Premiere Pro / After Effects / Media Encoder 生成的音频波形（.pek）、索引与媒体缓存文件，剪辑长视频后极易膨胀至数十 GB。"
+      impact: "移入隔离区清理不触碰工程文件与素材原片；下次打开旧工程时 Adobe 会自动重建所需波形与缓存。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+
+  - id: ent-jianying-cache
+    name: 剪映 / CapCut 渲染与代理缓存
+    category: entertainment
+    risk_level: safe
+    match:
+      paths:
+        - "%LOCALAPPDATA%\\JianyingPro\\User Data\\Cache"
+        - "%LOCALAPPDATA%\\CapCut\\User Data\\Cache"
+    explain:
+      summary: "剪映专业版与 CapCut 剪辑视频时生成的特效素材缓存、转码代理与预渲染缓存，单项目即可膨胀至数十 GB。"
+      impact: "精确限定于 Cache 目录，绝不触碰 Projects 工程草稿与素材原片；清理后再次打开草稿会自动按需重建缓存。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+
+  - id: ent-jianying-projects
+    name: 剪映 / CapCut 剪辑工程草稿目录
+    category: entertainment
+    risk_level: migrate
+    match:
+      paths:
+        - "%LOCALAPPDATA%\\JianyingPro\\User Data\\Projects"
+        - "%LOCALAPPDATA%\\CapCut\\User Data\\Projects"
+    explain:
+      summary: "剪映专业版与 CapCut 默认存放在 C 盘的剪辑草稿工程与本地媒体副本目录。"
+      impact: "包含未导出视频工程，严禁直接删除；建议在剪映全局设置中修改草稿保存位置，或退出后无损搬家。"
+    actions:
+      - type: native_move
+        label: "在剪映「全局设置 → 草稿位置」原生迁移"
+        guide: "打开剪映 / CapCut → 右上角设置 → 全局设置 → 将草稿位置更改为数据盘目录，并按指引将旧草稿平移至新目录。"
+      - type: migrate
+        label: "无损搬家（事务性 Junction 兜底）"
+        default_subdir: "CreativeData\\JianyingProjects"
+
+  - id: ent-steam-cache
+    name: Steam 客户端网页缓存与崩溃日志
+    category: entertainment
+    risk_level: safe
+    match:
+      paths:
+        - "%LOCALAPPDATA%\\Steam\\htmlcache"
+        - "%PROGRAMFILES(X86)%\\Steam\\appcache\\httpcache"
+        - "%PROGRAMFILES(X86)%\\Steam\\dumps"
+        - "%PROGRAMFILES(X86)%\\Steam\\logs"
+    explain:
+      summary: "Steam 内嵌浏览器产生的商店/社区网页缓存、HTTP 缓存、崩溃转储与运行日志。"
+      impact: "严格避开 userdata 游戏存档、steamapps 游戏本体与登录配置，清理后重启 Steam 自动重建缓存。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+
+  - id: ent-steam-library
+    name: Steam 默认 C 盘游戏库目录（steamapps）
+    category: entertainment
+    risk_level: migrate
+    match:
+      paths:
+        - "%PROGRAMFILES(X86)%\\Steam\\steamapps"
+    explain:
+      summary: "Steam 默认安装在 C 盘的游戏本体、创意工坊模组与着色器预缓存目录，体积常达数十至数百 GB。"
+      impact: "属于大型游戏安装资产，严禁当作垃圾直接清理；强烈优先使用 Steam 内置「存储空间」原生移动游戏至其他盘。"
+    actions:
+      - type: native_move
+        label: "使用 Steam「设置 → 存储空间」原生移动游戏"
+        guide: "打开 Steam → 设置 → 存储空间 → 点击顶部下拉添加数据盘库文件夹，勾选 C 盘游戏后点击「移动」无损转移。"
+      - type: migrate
+        label: "无损搬家（事务性 Junction 兜底）"
+        default_subdir: "Games\\SteamApps"
+
+  - id: ent-epic-cache
+    name: Epic Games 启动器网页缓存与日志
+    category: entertainment
+    risk_level: safe
+    match:
+      paths:
+        - "%LOCALAPPDATA%\\EpicGamesLauncher\\Saved\\webcache*"
+        - "%LOCALAPPDATA%\\EpicGamesLauncher\\Saved\\Logs"
+    explain:
+      summary: "Epic Games Launcher 商城界面产生的 Chromium 网页缓存（webcache*）与启动器运行日志。"
+      impact: "清理不触碰已安装游戏目录与 Saved\\Config 账号配置，下次打开商城按需重建缓存。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+
+  - id: ent-battlenet-cache
+    name: 暴雪战网（Battle.net）客户端缓存与日志
+    category: entertainment
+    risk_level: safe
+    match:
+      paths:
+        - "%LOCALAPPDATA%\\Battle.net\\Cache"
+        - "%LOCALAPPDATA%\\Battle.net\\BrowserCache"
+        - "%PROGRAMDATA%\\Battle.net\\Agent\\Logs"
+    explain:
+      summary: "Battle.net 桌面启动器积累的界面资源缓存、内嵌浏览器缓存与 Agent 更新日志。"
+      impact: "清理不触碰已安装游戏本体与存档，下次启动战网自动重建必要缓存。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+
+  - id: ent-wegame-cache
+    name: 腾讯 WeGame 客户端缓存与运行日志
+    category: entertainment
+    risk_level: safe
+    match:
+      paths:
+        - "%APPDATA%\\Tencent\\WeGame\\cache"
+        - "%APPDATA%\\Tencent\\WeGame\\logs"
+        - "%LOCALAPPDATA%\\WeGame\\cache"
+    explain:
+      summary: "WeGame 平台产生的资讯页缓存、媒体缩略图缓存与客户端排障日志。"
+      impact: "精确限定于客户端缓存与日志，严禁触碰任何游戏安装目录或 AntiCheatExpert 反作弊组件。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+
+  - id: ent-hoyoplay-cache
+    name: 米哈游 HoYoPlay 启动器网页缓存与日志
+    category: entertainment
+    risk_level: safe
+    match:
+      paths:
+        - "%LOCALAPPDATA%\\HoYoPlay\\webCache"
+        - "%APPDATA%\\Cognosphere\\HYP\\logs"
+        - "%APPDATA%\\miHoYo\\HYP\\logs"
+    explain:
+      summary: "HoYoPlay（米哈游启动器）国服与国际服产生的公告网页缓存与启动器日志。"
+      impact: "仅清理启动器网页缓存与日志，绝不触碰游戏本体、截图与本地配置。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+
+  - id: ent-netease-music-cache
+    name: 网易云音乐客户端试听与网页缓存
+    category: entertainment
+    risk_level: safe
+    match:
+      paths:
+        - "%LOCALAPPDATA%\\NetEase\\CloudMusic\\Cache"
+        - "%LOCALAPPDATA%\\NetEase\\CloudMusic\\webdata\\file"
+    explain:
+      summary: "网易云音乐 PC 版在线听歌自动缓存的无损/高清音频分片与界面素材缓存，长期播放常占数 GB。"
+      impact: "精确限定于试听缓存目录，绝不触碰用户手动下载的本地音乐库与歌单配置。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+
+  - id: ent-qqmusic-cache
+    name: QQ 音乐客户端试听缓存与运行日志
+    category: entertainment
+    risk_level: safe
+    match:
+      paths:
+        - "%APPDATA%\\Tencent\\QQMusic\\Cache"
+        - "%APPDATA%\\Tencent\\QQMusic\\Log"
+    explain:
+      summary: "QQ 音乐桌面端产生的在线播放缓存、专辑封面缓存与排障日志。"
+      impact: "仅清理可重建试听缓存与日志，绝不触碰已下载的本地歌曲文件夹。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+
+  - id: ent-spotify-cache
+    name: Spotify 桌面客户端流媒体试听缓存
+    category: entertainment
+    risk_level: safe
+    match:
+      paths:
+        - "%LOCALAPPDATA%\\Spotify\\Data"
+        - "%LOCALAPPDATA%\\Spotify\\Storage"
+    explain:
+      summary: "Spotify 桌面端为加速播放在 C 盘 Local AppData 积累的加密流媒体音频缓存，默认上限可达 10 GB。"
+      impact: "清理不影响歌单与登录态，重启 Spotify 后将按需重新缓存（离线下载曲目会自动重下）。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+
+  - id: ent-bilibili-cache
+    name: 哔哩哔哩（B 站）桌面客户端渲染缓存与日志
+    category: entertainment
+    risk_level: safe
+    match:
+      paths:
+        - "%APPDATA%\\bilibili\\Cache"
+        - "%APPDATA%\\bilibili\\Code Cache"
+        - "%APPDATA%\\bilibili\\GPUCache"
+        - "%APPDATA%\\bilibili\\logs"
+    explain:
+      summary: "B 站官方 PC 客户端产生的封面图、弹幕界面渲染缓存、GPU 缓存与运行日志。"
+      impact: "严格避开用户离线下载缓存的视频文件目录，清理不影响账号登录态。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+
+  - id: ent-bilibili-downloads
+    name: 哔哩哔哩（B 站）离线下载视频目录
+    category: entertainment
+    risk_level: migrate
+    match:
+      paths:
+        - "%USERPROFILE%\\Videos\\bilibili"
+    explain:
+      summary: "B 站 PC 客户端默认保存在 C 盘「视频」目录下的离线缓存高清/4K 视频，积攒多部合集极易占数十 GB。"
+      impact: "属于用户主动离线保存的视频内容，严禁自动删除；建议在 B 站客户端设置中修改离线下载路径或无损搬家。"
+    actions:
+      - type: native_move
+        label: "在 B 站客户端「设置 → 下载设置」修改离线路径"
+        guide: "打开 B 站桌面客户端 → 设置 → 下载设置 → 更改离线缓存保存目录至其他盘，并平移已有视频目录。"
+      - type: migrate
+        label: "无损搬家（事务性 Junction 兜底）"
+        default_subdir: "MediaData\\BilibiliDownloads"
+
+  - id: ent-obs-logs
+    name: OBS Studio 运行日志与崩溃转储
+    category: entertainment
+    risk_level: safe
+    match:
+      paths:
+        - "%APPDATA%\\obs-studio\\logs"
+        - "%APPDATA%\\obs-studio\\crashes"
+    explain:
+      summary: "OBS Studio 每次推流或录屏后留下的诊断日志文件与崩溃转储归档。"
+      impact: "精确限定于 logs 与 crashes 子目录，严禁触碰 basic 场景集合、配置文件与已录制视频输出目录。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+
+  - id: ent-android-emulators
+    name: 安卓模拟器磁盘镜像与共享目录（MuMu / 雷电 / BlueStacks）
+    category: entertainment
+    risk_level: migrate
+    match:
+      paths:
+        - "%PROGRAMDATA%\\BlueStacks_nxt\\Engine"
+        - "%USERPROFILE%\\Documents\\MuMu共享文件夹"
+        - "%USERPROFILE%\\Documents\\XuanZhi9"
+        - "%LOCALAPPDATA%\\Netease\\MuMuPlayer-12.0\\vms"
+    explain:
+      summary: "BlueStacks、网易 MuMu 模拟器 12 与雷电模拟器 9 存放在 C 盘的安卓虚拟磁盘镜像（.vdi/.vhd）及共享文件目录，单个多开实例常占 10–40 GB。"
+      impact: "包含手游客户端与本地账号数据且深度绑定 Hyper-V/虚拟化驱动，严禁直接删除；请在模拟器多开器或设置中原生迁移磁盘位置。"
+    actions:
+      - type: native_move
+        label: "在模拟器多开器或设置中迁移虚拟磁盘位置"
+        guide: "关闭所有模拟器实例后，在 MuMu 多开器 / 雷电多开器中使用「备份/迁移」功能导出至其他盘，或重新安装 BlueStacks 时将安装与引擎数据目录改选至数据盘。"
+
+  - id: ent-music-downloads
+    name: 网易云音乐 / QQ 音乐本地下载歌曲目录
+    category: entertainment
+    risk_level: migrate
+    match:
+      paths:
+        - "%USERPROFILE%\\Music\\CloudMusic"
+        - "%USERPROFILE%\\Music\\QQMusic"
+        - "%USERPROFILE%\\Music\\VipSongsDownload"
+    explain:
+      summary: "网易云音乐与 QQ 音乐 PC 版默认下载到 C 盘「音乐」文件夹的高品质/无损音频文件，长期收藏常占数 GB 至数十 GB。"
+      impact: "属于用户已下载的个人音乐资产，严禁直接删除；建议优先在音乐客户端设置中修改下载目录，或退出客户端后无损搬家。"
+    actions:
+      - type: native_move
+        label: "在音乐客户端「设置 → 下载设置」修改默认下载路径"
+        guide: "打开网易云音乐或 QQ 音乐 → 设置 → 下载设置 → 将默认下载目录更改为数据盘文件夹，并平移已有曲目。"
+      - type: migrate
+        label: "无损搬家（事务性 Junction 兜底）"
+        default_subdir: "MediaData\\MusicDownloads"
+
+  - id: ent-epic-games-library
+    name: Epic Games 默认 C 盘游戏安装库
+    category: entertainment
+    risk_level: migrate
+    match:
+      paths:
+        - "%PROGRAMFILES%\\Epic Games"
+        - "%PROGRAMFILES(X86)%\\Epic Games"
+    explain:
+      summary: "Epic Games Launcher 默认安装在 C 盘 Program Files 下的大型游戏本体目录，单款游戏常占 30–150 GB。"
+      impact: "包含游戏安装清单与反作弊校验组件，严禁直接删除或强套 NTFS Junction（易导致更新失败或校验异常）；请按官方迁移或重装至其他盘。"
+    actions:
+      - type: native_move
+        label: "按 Epic 官方流程迁移或重装游戏至数据盘"
+        guide: "在 Epic 客户端中将游戏目录备份至数据盘后，卸载旧位置并点击安装选择新盘路径，暂停并拷回原游戏文件后点击继续以触发校验迁移；或直接卸载后重装至其他盘。"
+
+  - id: ent-blender-cache
+    name: Blender Cycles 渲染内核与资产缩略图缓存
+    category: entertainment
+    risk_level: safe
+    match:
+      paths:
+        - "%LOCALAPPDATA%\\Blender Foundation\\Blender\\Cache"
+    explain:
+      summary: "Blender 在 Local AppData 下编译保存的 Cycles（OptiX / CUDA / HIP / oneAPI）GPU 渲染内核缓存与资产缩略图缓存，随驱动和版本更新常占 1–5 GB。"
+      impact: "精确限定于 Local 下的可重建缓存目录，绝不触碰 Roaming 下用户配置、插件（addons）及个人 .blend 工程文件。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+
+  - id: ent-davinci-resolve-logs
+    name: DaVinci Resolve 运行日志与崩溃归档
+    category: entertainment
+    risk_level: safe
+    match:
+      paths:
+        - "%APPDATA%\\Blackmagic Design\\DaVinci Resolve\\Support\\logs"
+        - "%APPDATA%\\Blackmagic Design\\DaVinci Resolve\\Support\\CrashArchive"
+    explain:
+      summary: "DaVinci Resolve 剪辑与调色软件产生的诊断日志及崩溃转储归档。"
+      impact: "精确限定于 logs 与 CrashArchive 子目录，绝不触碰 Resolve Project Library 工程数据库、LUT 与素材原片。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+
+  - id: ent-adobe-cameraraw-logs
+    name: Adobe Camera Raw 预览缓存与 Creative Cloud 诊断日志
+    category: entertainment
+    risk_level: safe
+    match:
+      paths:
+        - "%LOCALAPPDATA%\\Adobe\\CameraRaw\\Cache"
+        - "%LOCALAPPDATA%\\Adobe\\CameraRaw\\Cache2"
+        - "%APPDATA%\\Adobe\\Logs"
+    explain:
+      summary: "Photoshop / Lightroom / Bridge 调用 Camera Raw 解析 RAW 照片生成的加速缓存及 Adobe 运行日志，常占数 GB 至数十 GB。"
+      impact: "严格避开 Lightroom .lrcat 目录、预设配置与用户 RAW/PSD 源文件，清理后下次预览按需重建。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+
+  - id: ent-figma-cache
+    name: Figma 桌面客户端渲染缓存与日志
+    category: entertainment
+    risk_level: safe
+    match:
+      paths:
+        - "%APPDATA%\\Figma\\Cache"
+        - "%APPDATA%\\Figma\\Code Cache"
+        - "%APPDATA%\\Figma\\GPUCache"
+        - "%APPDATA%\\Figma\\DawnCache"
+        - "%APPDATA%\\Figma\\logs"
+    explain:
+      summary: "Figma 桌面版（Electron）长期打开大型设计稿积累的网页资源缓存、GPU 着色器缓存与运行日志。"
+      impact: "清理不影响云端设计稿与本地字体配置，重启后按需重新加载静态资源。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"

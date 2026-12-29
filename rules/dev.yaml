@@ -1,0 +1,1296 @@
+# DiskPulse 内置规则库 · 开发包管理、IDE 缓存与容器/虚拟盘（68 条）
+# 规范：docs/specs/04-V1.2全域规则图谱与软件归属规格.md
+# 原则：
+# - WSL2 与 Docker `.vhdx` 严禁附带 quarantine 或 migrate，仅允许 virtdisk.dll 压缩与原生迁移。
+# - 包管理缓存优先绑定官方受控命令模板与环境变量源头引流。
+
+rules:
+  - id: dev-pip-cache
+    name: Python pip 包下载与编译缓存
+    category: dev
+    risk_level: safe
+    match:
+      paths:
+        - "%LOCALAPPDATA%\\pip\\Cache"
+        - "%PIP_CACHE_DIR%"
+    explain:
+      summary: "pip 安装 Python 库时缓存的 HTTP 响应与本地编译 wheel 包，深度学习依赖尤易膨胀。"
+      impact: "清空不影响已有虚拟环境，仅下次重新安装相同版本时需重新下载。"
+    actions:
+      - type: command
+        label: "执行 pip cache purge 清理"
+        template_id: "pip_cache_purge"
+      - type: env_redirect
+        label: "配置 PIP_CACHE_DIR 引流至其他盘"
+        env_var: "PIP_CACHE_DIR"
+        default_subdir: "DevCache\\pip"
+      - type: quarantine
+        label: "移入隔离区清理"
+
+  - id: dev-conda-pkgs
+    name: Conda / Miniconda / Anaconda 包缓存
+    category: dev
+    risk_level: command
+    match:
+      paths:
+        - "%USERPROFILE%\\.conda\\pkgs"
+        - "%USERPROFILE%\\miniconda3\\pkgs"
+        - "%USERPROFILE%\\anaconda3\\pkgs"
+        - "%CONDA_PKGS_DIRS%"
+    explain:
+      summary: "Conda 解压后的包缓存与 tarball 归档，硬链接复用外仍会遗留大量旧版本包。"
+      impact: "因与环境硬链接共享，严禁直接整目录删空；必须使用官方 conda clean --all 安全清除未引用缓存。"
+    actions:
+      - type: command
+        label: "执行 conda clean --all 安全清理"
+        template_id: "conda_clean_all"
+      - type: env_redirect
+        label: "配置 CONDA_PKGS_DIRS 引流至其他盘"
+        env_var: "CONDA_PKGS_DIRS"
+        default_subdir: "DevCache\\conda-pkgs"
+
+  - id: dev-npm-cache
+    name: Node.js npm 全局包缓存
+    category: dev
+    risk_level: safe
+    match:
+      paths:
+        - "%LOCALAPPDATA%\\npm-cache"
+        - "%APPDATA%\\npm-cache"
+        - "%NPM_CONFIG_CACHE%"
+        - "%SCOOP%\\persist\\nodejs\\cache"
+        - "%SCOOP%\\persist\\nodejs-lts\\cache"
+    explain:
+      summary: "npm 安装前端与 Node 工具依赖时写入的本地内容寻址缓存目录。"
+      impact: "清空不影响任何项目已安装的 node_modules，下次安装时重新拉取。"
+    actions:
+      - type: command
+        label: "执行 npm cache clean --force"
+        template_id: "npm_cache_clean"
+      - type: env_redirect
+        label: "配置 NPM_CONFIG_CACHE 引流至其他盘"
+        env_var: "NPM_CONFIG_CACHE"
+        default_subdir: "DevCache\\npm-cache"
+      - type: quarantine
+        label: "移入隔离区清理"
+
+  - id: dev-pnpm-store
+    name: pnpm 全局内容寻址包存储
+    category: dev
+    risk_level: command
+    match:
+      paths:
+        - "%LOCALAPPDATA%\\pnpm\\store"
+        - "%LOCALAPPDATA%\\pnpm-store"
+        - "%PNPM_HOME%\\store"
+    explain:
+      summary: "pnpm 跨项目硬链接共享的依赖总仓，项目删除后未引用包不会自动回收。"
+      impact: "严禁直接整目录移入隔离区，以免破坏现存项目硬链接；应通过 pnpm store prune 裁剪悬空包，或在 pnpm 配置中更改 store-dir。"
+    actions:
+      - type: command
+        label: "执行 pnpm store prune 裁剪悬空包"
+        template_id: "pnpm_store_prune"
+      - type: native_move
+        label: "通过 pnpm config set store-dir 原生引流至其他盘"
+        guide: "在终端执行 pnpm config set store-dir D:\\DevCache\\pnpm-store（后续新装包自动落盘其他盘；旧仓保留待 pnpm store prune 回收）。"
+
+  - id: dev-yarn-cache
+    name: Yarn 全局包缓存
+    category: dev
+    risk_level: safe
+    match:
+      paths:
+        - "%LOCALAPPDATA%\\Yarn\\Cache"
+        - "%USERPROFILE%\\.yarn\\berry\\cache"
+    explain:
+      summary: "Yarn Classic / Berry 下载的压缩包缓存，多个前端仓库迭代后会快速堆积。"
+      impact: "清理不影响现有项目的 node_modules，下次安装时重新下载。"
+    actions:
+      - type: command
+        label: "执行 yarn cache clean"
+        template_id: "yarn_cache_clean"
+      - type: quarantine
+        label: "移入隔离区清理"
+
+  - id: dev-bun-cache
+    name: Bun 运行时包安装缓存
+    category: dev
+    risk_level: safe
+    match:
+      paths:
+        - "%USERPROFILE%\\.bun\\install\\cache"
+        - "%BUN_INSTALL_CACHE_DIR%"
+    explain:
+      summary: "Bun 包管理器下载的全局依赖缓存目录，长期安装多项目依赖后易累积数 GB。"
+      impact: "清理不影响已安装项目依赖与 .bun\\bin 工具，下次 bun install 时按需重下；支持通过 BUN_INSTALL_CACHE_DIR 引流至其他盘。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+      - type: env_redirect
+        label: "配置 BUN_INSTALL_CACHE_DIR 引流至其他盘"
+        env_var: "BUN_INSTALL_CACHE_DIR"
+        default_subdir: "DevCache\\bun"
+
+  - id: dev-cargo-registry-cache
+    name: Rust Cargo Crate 源码与压缩包缓存
+    category: dev
+    risk_level: safe
+    match:
+      paths:
+        - "%USERPROFILE%\\.cargo\\registry\\cache"
+        - "%USERPROFILE%\\.cargo\\registry\\src"
+        - "%CARGO_HOME%\\registry\\cache"
+        - "%CARGO_HOME%\\registry\\src"
+    explain:
+      summary: "Cargo 下载的 crates.io 压缩包（.crate）与解压源码树，多版本并行构建极易占数 GB。"
+      impact: "清理不影响已安装的 cargo 二进制工具（.cargo/bin），下次编译时自动重新拉取。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+      - type: native_move
+        label: "设置 CARGO_HOME 将整个 Cargo 根迁至其他盘"
+        guide: "在系统用户环境变量设置 CARGO_HOME=D:\\DevCache\\cargo 并整体迁移 .cargo（含 bin/registry）后重启终端；勿将 registry\\cache 子目录直接映射为 CARGO_HOME。"
+
+  - id: dev-rustup-downloads
+    name: Rustup 工具链下载与临时缓存
+    category: dev
+    risk_level: safe
+    match:
+      paths:
+        - "%USERPROFILE%\\.rustup\\downloads"
+        - "%USERPROFILE%\\.rustup\\tmp"
+        - "%RUSTUP_HOME%\\downloads"
+        - "%RUSTUP_HOME%\\tmp"
+    explain:
+      summary: "rustup 升级工具链与组件时遗留的下载压缩包与临时目录，不含当前已安装工具链。"
+      impact: "清理不影响 rustc/cargo 正常编译；如需整体外迁工具链，请设置 RUSTUP_HOME 指向整套 .rustup 目录。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+      - type: native_move
+        label: "设置 RUSTUP_HOME 将整个 Rustup 根迁至其他盘"
+        guide: "在系统用户环境变量设置 RUSTUP_HOME=D:\\DevCache\\rustup 并整体迁移 .rustup 目录后重启终端。"
+
+  - id: dev-gradle-cache
+    name: Gradle 构建与依赖缓存
+    category: dev
+    risk_level: safe
+    match:
+      paths:
+        - "%USERPROFILE%\\.gradle\\caches"
+        - "%USERPROFILE%\\.gradle\\wrapper\\dists"
+        - "%GRADLE_USER_HOME%\\caches"
+    explain:
+      summary: "Java / Android / Kotlin 项目通过 Gradle 积累的多版本 Wrapper 发行包与依赖构建缓存。"
+      impact: "清理后下次构建需重新下载依赖与 Gradle Wrapper；如需长期外迁，请将 GRADLE_USER_HOME 指向整套 .gradle 根目录。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+      - type: native_move
+        label: "设置 GRADLE_USER_HOME 将整个 Gradle 根迁至其他盘"
+        guide: "在系统用户环境变量设置 GRADLE_USER_HOME=D:\\DevCache\\gradle 并整体迁移 .gradle（含 init.d/gradle.properties）后重启 IDE。"
+
+  - id: dev-maven-repo
+    name: Maven 本地构件仓库（.m2/repository）
+    category: dev
+    risk_level: migrate
+    match:
+      paths:
+        - "%USERPROFILE%\\.m2\\repository"
+    explain:
+      summary: "Maven 缓存在 C 盘用户目录下的所有历史 JAR/POM 依赖仓库，内网项目重下成本高。"
+      impact: "推荐修改 settings.xml 的 <localRepository> 或无损搬家至其他盘，避免清空离线依赖。"
+    actions:
+      - type: native_move
+        label: "修改 Maven settings.xml 重定向 localRepository"
+        guide: "在 %USERPROFILE%\\.m2\\settings.xml 中设置 <localRepository>D:\\DevCache\\m2\\repository</localRepository> 并平移现有目录。"
+      - type: migrate
+        label: "无损搬家（事务性 Junction）"
+        default_subdir: "DevCache\\m2\\repository"
+
+  - id: dev-nuget-packages
+    name: .NET NuGet 全局包缓存
+    category: dev
+    risk_level: command
+    match:
+      paths:
+        - "%USERPROFILE%\\.nuget\\packages"
+        - "%LOCALAPPDATA%\\NuGet\\v3-cache"
+        - "%NUGET_PACKAGES%"
+    explain:
+      summary: ".NET / Visual Studio / Unity 恢复 NuGet 依赖时累积的全局包与 HTTP v3 缓存。"
+      impact: "`.nuget\\packages` 含活跃构建依赖，应通过官方 dotnet nuget locals all --clear 清理或设置 NUGET_PACKAGES 引流（避免离线项目无法编译）。"
+    actions:
+      - type: command
+        label: "执行 dotnet nuget locals all --clear"
+        template_id: "nuget_locals_clear"
+      - type: env_redirect
+        label: "配置 NUGET_PACKAGES 引流至其他盘"
+        env_var: "NUGET_PACKAGES"
+        default_subdir: "DevCache\\nuget"
+
+  - id: dev-go-mod-cache
+    name: Go Module 依赖与编译构建缓存
+    category: dev
+    risk_level: command
+    match:
+      paths:
+        - "%USERPROFILE%\\go\\pkg\\mod"
+        - "%LOCALAPPDATA%\\go-build"
+        - "%GOMODCACHE%"
+        - "%GOCACHE%"
+    explain:
+      summary: "Go 语言下载的第三方模块缓存（常带只读属性）与增量编译产物缓存，长期开发可达数 GB。"
+      impact: "必须使用 go clean -modcache -cache 安全清理（避免只读权限残留）；如需长期外迁请分别配置 GOMODCACHE 与 GOCACHE。"
+    actions:
+      - type: command
+        label: "执行 go clean 清理模块与构建缓存"
+        template_id: "go_clean_modcache"
+      - type: native_move
+        label: "通过 go env -w 配置 GOMODCACHE 与 GOCACHE 引流"
+        guide: "在终端执行 go env -w GOMODCACHE=D:\\DevCache\\go-mod 与 go env -w GOCACHE=D:\\DevCache\\go-build，分别将模块仓与编译缓存引流至数据盘。"
+
+  - id: dev-playwright-browsers
+    name: Playwright 自动化浏览器内核库
+    category: dev
+    risk_level: migrate
+    match:
+      paths:
+        - "%LOCALAPPDATA%\\ms-playwright"
+        - "%PLAYWRIGHT_BROWSERS_PATH%"
+    explain:
+      summary: "Playwright 为不同版本测试框架下载的多套 Chromium/Firefox/WebKit 独立二进制内核。"
+      impact: "每套浏览器占 300MB–1GB；建议通过 PLAYWRIGHT_BROWSERS_PATH 引流并平移至数据盘。"
+    actions:
+      - type: env_redirect
+        label: "配置 PLAYWRIGHT_BROWSERS_PATH 引流至其他盘"
+        env_var: "PLAYWRIGHT_BROWSERS_PATH"
+        default_subdir: "DevCache\\ms-playwright"
+      - type: migrate
+        label: "无损搬家（事务性 Junction）"
+        default_subdir: "DevCache\\ms-playwright"
+
+  - id: dev-docker-vhdx
+    name: Docker Desktop WSL2 虚拟磁盘（.vhdx）
+    category: dev
+    risk_level: command
+    match:
+      paths:
+        - "%LOCALAPPDATA%\\Docker\\wsl\\disk\\docker_data.vhdx"
+        - "%LOCALAPPDATA%\\Docker\\wsl\\data\\ext4.vhdx"
+        - "%LOCALAPPDATA%\\Docker\\wsl\\main\\ext4.vhdx"
+    explain:
+      summary: "Docker Desktop 的稀疏虚拟磁盘，删除容器与镜像后宿主机 .vhdx 体积不会自动收缩。"
+      impact: "严禁直接删除或对 WSL 目录建 Junction；需先清理构建缓存再通过 virtdisk.dll 无损压缩，或在 Docker 设置迁移。"
+    actions:
+      - type: command
+        label: "使用 virtdisk.dll 无损压缩虚拟磁盘空洞"
+        template_id: "compact_vhdx"
+      - type: command
+        label: "执行 docker builder prune 清理构建缓存"
+        template_id: "docker_builder_prune"
+      - type: native_move
+        label: "在 Docker Desktop 设置中原生更改 Disk image location"
+        guide: "打开 Docker Desktop → Settings → Resources → Advanced → 将 Disk image location 改至其他盘并点击 Apply & Restart。"
+
+  - id: dev-wsl-vhdx
+    name: WSL2 Linux 发行版虚拟磁盘（ext4.vhdx）
+    category: dev
+    risk_level: command
+    match:
+      paths:
+        - "%LOCALAPPDATA%\\Packages\\*\\LocalState\\ext4.vhdx"
+        - "%LOCALAPPDATA%\\wsl\\*\\ext4.vhdx"
+    explain:
+      summary: "WSL2 各 Linux 发行版的动态扩展虚拟磁盘，删除 Linux 内部文件后仍占用宿主机 C 盘空间。"
+      impact: "属于受保护的 WSL/Packages 路径，严禁直删或建 Junction；支持 virtdisk.dll 全版本无损压缩或 wsl --manage --move 原生搬家。"
+    actions:
+      - type: command
+        label: "使用 virtdisk.dll 无损压缩稀疏空洞"
+        template_id: "compact_vhdx"
+      - type: native_move
+        label: "使用 wsl --manage --move 原生迁至其他盘"
+        template_id: "wsl_manage_move"
+        guide: "先执行 wsl --shutdown，再使用官方 wsl --manage <Distro> --move <TargetDir> 无损迁移发行版。"
+
+  - id: dev-jetbrains-caches
+    name: JetBrains IDE 索引、缓存与下载包
+    category: dev
+    risk_level: safe
+    match:
+      paths:
+        - "%LOCALAPPDATA%\\JetBrains\\*\\caches"
+        - "%LOCALAPPDATA%\\JetBrains\\*\\index"
+        - "%LOCALAPPDATA%\\JetBrains\\*\\log"
+        - "%LOCALAPPDATA%\\JetBrains\\*\\plugins\\*.zip"
+        - "%APPDATA%\\JetBrains\\*\\plugins\\*.zip"
+        - "%LOCALAPPDATA%\\JetBrains\\Toolbox\\download"
+        - "%LOCALAPPDATA%\\JetBrains\\Toolbox\\cache\\download"
+        - "%LOCALAPPDATA%\\JetBrains\\Toolbox\\logs"
+    explain:
+      summary: "IntelliJ IDEA / PyCharm / RustRover / WebStorm 等多版本遗留的索引缓存、日志与 Toolbox 安装包。"
+      impact: "不触碰 Roaming 下的个人设置与快捷键方案；清理后首次打开项目会重新建立索引。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+
+  - id: dev-android-avd
+    name: Android Studio 模拟器镜像（AVD）
+    category: dev
+    risk_level: migrate
+    match:
+      paths:
+        - "%USERPROFILE%\\.android\\avd"
+        - "%ANDROID_AVD_HOME%"
+    explain:
+      summary: "Android 虚拟设备磁盘镜像与快照，单个模拟器常占 6–15 GB。"
+      impact: "建议设置 ANDROID_AVD_HOME 环境变量引流至其他盘并无损搬家，保留已有模拟器环境。"
+    actions:
+      - type: env_redirect
+        label: "配置 ANDROID_AVD_HOME 引流至其他盘"
+        env_var: "ANDROID_AVD_HOME"
+        default_subdir: "DevTools\\Android\\avd"
+      - type: migrate
+        label: "无损搬家（事务性 Junction）"
+        default_subdir: "DevTools\\Android\\avd"
+
+  - id: dev-android-sdk
+    name: Android SDK 平台与系统镜像
+    category: dev
+    risk_level: migrate
+    match:
+      paths:
+        - "%LOCALAPPDATA%\\Android\\Sdk"
+        - "%ANDROID_HOME%"
+    explain:
+      summary: "Android SDK 平台工具、NDK 与多版本系统镜像，默认落盘 C 盘常达 15–40 GB。"
+      impact: "优先在 Android Studio 设置 SDK 路径并配置 ANDROID_HOME，或执行事务性无损搬家。"
+    actions:
+      - type: env_redirect
+        label: "配置 ANDROID_HOME 引流至其他盘"
+        env_var: "ANDROID_HOME"
+        default_subdir: "DevTools\\Android\\Sdk"
+      - type: native_move
+        label: "在 Android Studio SDK Manager 中更改安装位置"
+        guide: "打开 Android Studio → Settings → Languages & Frameworks → Android SDK，更改 Android SDK Location。"
+      - type: migrate
+        label: "无损搬家（事务性 Junction）"
+        default_subdir: "DevTools\\Android\\Sdk"
+
+  - id: dev-vcpkg-cache
+    name: vcpkg C/C++ 二进制编译缓存
+    category: dev
+    risk_level: safe
+    match:
+      paths:
+        - "%LOCALAPPDATA%\\vcpkg\\archives"
+        - "%VCPKG_DEFAULT_BINARY_CACHE%"
+    explain:
+      summary: "vcpkg 为不同三元组与特性组合缓存的预编译二进制压缩包。"
+      impact: "清理不影响已构建项目，下次重编译依赖时会重新生成或拉取缓存。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+      - type: env_redirect
+        label: "配置 VCPKG_DEFAULT_BINARY_CACHE 引流至其他盘"
+        env_var: "VCPKG_DEFAULT_BINARY_CACHE"
+        default_subdir: "DevCache\\vcpkg"
+
+  - id: dev-pkg-installers-cache
+    name: Scoop / WinGet / Chocolatey 安装包缓存
+    category: dev
+    risk_level: safe
+    match:
+      paths:
+        - "%USERPROFILE%\\scoop\\cache"
+        - "%SCOOP%\\cache"
+        - "%SCOOP_GLOBAL%\\cache"
+        - "%LOCALAPPDATA%\\Temp\\WinGet"
+        - "%PROGRAMDATA%\\chocolatey\\lib-bad"
+    explain:
+      summary: "Windows 包管理器安装软件后保留的离线安装包与失败残留目录。"
+      impact: "清理不影响已安装的命令行与桌面软件。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+
+  - id: dev-electron-gyp-cache
+    name: Electron 与 node-gyp 构建下载缓存
+    category: dev
+    risk_level: safe
+    match:
+      paths:
+        - "%LOCALAPPDATA%\\electron\\Cache"
+        - "%LOCALAPPDATA%\\node-gyp\\Cache"
+        - "%LOCALAPPDATA%\\electron-builder\\Cache"
+    explain:
+      summary: "打包桌面应用与编译原生 Node 插件时缓存的多版本 Electron 二进制包与头文件。"
+      impact: "清理不影响已打包产物，下次跨版本打包时按需重新下载。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+
+  - id: dev-copilot-mcp-cache
+    name: 本地 MCP Server 调试日志缓存
+    category: dev
+    risk_level: safe
+    match:
+      paths:
+        - "%LOCALAPPDATA%\\Temp\\mcp-logs"
+    explain:
+      summary: "本地 MCP Server 运行时产生的临时调试日志目录（不触碰 github-copilot 等 OAuth 认证目录）。"
+      impact: "清理仅移除历史调试日志，绝不影响 GitHub Copilot 或编辑器登录凭据。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+
+  - id: dev-vs-cache
+    name: Visual Studio 组件与 Roslyn 符号缓存
+    category: dev
+    risk_level: safe
+    match:
+      paths:
+        - "%LOCALAPPDATA%\\Microsoft\\VisualStudio\\*\\ComponentModelCache"
+        - "%LOCALAPPDATA%\\Microsoft\\VisualStudio\\*\\ImageLibrary"
+        - "%LOCALAPPDATA%\\Microsoft\\VisualStudio\\*\\Roslyn\\Cache"
+        - "%LOCALAPPDATA%\\Microsoft\\VSCommon\\*\\SQM"
+    explain:
+      summary: "Visual Studio 各版本生成的 MEF 组件缓存、图标库缓存、Roslyn 语法分析缓存与遥测日志。"
+      impact: "仅清理可重建的本地编辑器缓存，绝不触碰项目源码、个人配置或已安装工作负载。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+
+  - id: dev-package-cache
+    name: Visual Studio / Burn 安装源缓存（Package Cache）
+    category: dev
+    risk_level: forbidden
+    match:
+      paths:
+        - "%PROGRAMDATA%\\Package Cache"
+        - "%PROGRAMDATA%\\Microsoft\\VisualStudio\\Packages"
+    explain:
+      summary: "Visual Studio 与 WiX Burn 安装程序维护的 MSI/组件修复与卸载源缓存，常占用 5–30 GB。"
+      impact: "严禁直接删除或建 Junction，否则 Visual Studio 及运行库将无法更新、修复或正常卸载；请使用 Visual Studio Installer 维护。"
+    actions:
+      - type: native_move
+        label: "通过 Visual Studio Installer 清理或更改下载缓存位置"
+        guide: "打开 Visual Studio Installer → 更多 → 修改/卸载不需要的工作负载；全新安装时可在「安装位置」将下载缓存路径改至数据盘。"
+
+  - id: dev-conda-envs
+    name: Conda 虚拟环境目录（envs）
+    category: dev
+    risk_level: migrate
+    match:
+      paths:
+        - "%USERPROFILE%\\.conda\\envs"
+        - "%USERPROFILE%\\miniconda3\\envs"
+        - "%USERPROFILE%\\anaconda3\\envs"
+        - "%CONDA_ENVS_DIRS%"
+    explain:
+      summary: "Conda / Miniconda / Anaconda 创建的各 Python/CUDA 独立虚拟环境，单个深度学习环境常占 5–20 GB。"
+      impact: "属于活跃开发运行环境严禁直接删除；建议配置 CONDA_ENVS_DIRS 引流或通过 .condarc / 无损搬家迁移至数据盘。"
+    actions:
+      - type: env_redirect
+        label: "配置 CONDA_ENVS_DIRS 引流新环境至其他盘"
+        env_var: "CONDA_ENVS_DIRS"
+        default_subdir: "DevTools\\conda-envs"
+      - type: native_move
+        label: "通过 .condarc 配置 envs_dirs 原生迁移"
+        guide: "在 %USERPROFILE%\\.condarc 中配置 envs_dirs 指向 D:\\DevTools\\conda-envs，并在终端用 conda create --clone 重建或迁移现有环境。"
+      - type: migrate
+        label: "无损搬家（事务性 Junction）"
+        default_subdir: "DevTools\\conda-envs"
+
+  - id: dev-uv-python
+    name: uv 托管 Python 解释器目录
+    category: dev
+    risk_level: migrate
+    match:
+      paths:
+        - "%APPDATA%\\uv\\python"
+        - "%UV_PYTHON_INSTALL_DIR%"
+    explain:
+      summary: "uv python install 自动下载并托管的多版本独立 Python 解释器目录，长期使用会跨版本累积。"
+      impact: "虚拟环境可能直接引用其中的 Python 二进制，严禁直接当作临时缓存删除；建议配置 UV_PYTHON_INSTALL_DIR 引流或无损搬家。"
+    actions:
+      - type: env_redirect
+        label: "配置 UV_PYTHON_INSTALL_DIR 引流至其他盘"
+        env_var: "UV_PYTHON_INSTALL_DIR"
+        default_subdir: "DevTools\\uv-python"
+      - type: migrate
+        label: "无损搬家（事务性 Junction）"
+        default_subdir: "DevTools\\uv-python"
+
+  - id: dev-unreal-ddc
+    name: Unreal Engine 派生数据缓存（DerivedDataCache）
+    category: dev
+    risk_level: migrate
+    match:
+      paths:
+        - "%LOCALAPPDATA%\\UnrealEngine\\Common\\DerivedDataCache"
+        - "%UE-LocalDataCachePath%"
+    explain:
+      summary: "Unreal Engine 着色器与资产编译生成的共享派生数据缓存（DDC），大型项目常占 20–100+ GB。"
+      impact: "清空后重新打开大型 UE 工程会触发漫长着色器重编译；建议先通过环境变量 UE_LOCAL_DATA_CACHE_PATH 或 BaseEngine.ini 原生改配至其他高速 SSD，或无损搬家。"
+    actions:
+      - type: native_move
+        label: "通过 UE_LOCAL_DATA_CACHE_PATH 或 BaseEngine.ini 原生迁至其他盘"
+        guide: "关闭 Unreal Editor 后，在用户环境变量配置 UE_LOCAL_DATA_CACHE_PATH（或 UE4/旧版 UE-LocalDataCachePath）或在 BaseEngine.ini 的 [DerivedDataBackendGraph] 修改 Local Path 至数据盘。"
+      - type: migrate
+        label: "无损搬家（事务性 Junction）"
+        default_subdir: "DevCache\\UnrealDDC"
+
+  - id: dev-unity-cache
+    name: Unity 编辑器包缓存、全局光照缓存与日志
+    category: dev
+    risk_level: safe
+    match:
+      paths:
+        - "%LOCALAPPDATA%\\Unity\\cache\\packages"
+        - "%LOCALAPPDATA%\\Unity\\cache\\npm"
+        - "%LOCALAPPDATA%\\Unity\\cache\\GiCache"
+        - "%LOCALAPPDATA%\\Unity\\Editor\\Editor*.log"
+    explain:
+      summary: "Unity Package Manager 下载缓存、Enlighten/Progressive GI 全局光照烘焙缓存及编辑器运行日志。"
+      impact: "仅清理可重建的本地缓存与日志，绝不触碰工程源码与 Asset Store 已购资源包。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+
+  - id: dev-unity-assets
+    name: Unity Asset Store 已下载资源包目录
+    category: dev
+    risk_level: migrate
+    match:
+      paths:
+        - "%APPDATA%\\Unity\\Asset Store-5.x"
+    explain:
+      summary: "Unity Asset Store 下载缓存的 .unitypackage 离线资源包集合，长期开发易占数十 GB。"
+      impact: "属于重新下载耗时较长的资源资产，不可直接当作垃圾删除；建议关闭 Unity 后无损搬家或修改全局缓存位置。"
+    actions:
+      - type: migrate
+        label: "无损搬家（事务性 Junction）"
+        default_subdir: "DevTools\\UnityAssets"
+      - type: native_move
+        label: "在 Unity Preferences → Package Manager 修改缓存路径"
+        guide: "打开 Unity Editor → Edit → Preferences → Package Manager → 将 Asset Store Cache 更改为其他盘目录并平移现有资源包。"
+
+  - id: dev-vm-images
+    name: VMware / VirtualBox 虚拟机磁盘镜像目录
+    category: dev
+    risk_level: migrate
+    match:
+      paths:
+        - "%USERPROFILE%\\Documents\\Virtual Machines"
+        - "%USERPROFILE%\\VirtualBox VMs"
+    explain:
+      summary: "VMware Workstation 与 Oracle VirtualBox 默认存放在 C 盘的 .vmdk/.vdi 虚拟机镜像与快照文件，单台虚拟机常占 20–100+ GB。"
+      impact: "包含完整虚拟操作系统数据且对磁盘 I/O 敏感，严禁直接删除，也不建议直接套用 Junction；请完全关机虚拟机后通过软件内置设置迁至其他盘。"
+    actions:
+      - type: native_move
+        label: "在 VMware / VirtualBox 设置中原生迁移虚拟机目录"
+        guide: "先彻底关闭（勿挂起）虚拟机，将整个虚拟机目录复制到数据盘后，在 VMware「编辑 → 首选项 → 工作区」或 VirtualBox「管理 → 虚拟介质管理 / 全局设定」中修改默认目录并重新注册。"
+
+  - id: dev-podman-machine
+    name: Podman Machine WSL2 虚拟磁盘（ext4.vhdx）
+    category: dev
+    risk_level: command
+    match:
+      paths:
+        - "%LOCALAPPDATA%\\containers\\podman\\machine\\wsl\\**\\ext4.vhdx"
+    explain:
+      summary: "Podman Desktop 在 Windows WSL2 模式下创建的动态稀疏虚拟磁盘，清理容器镜像后宿主机 .vhdx 体积不会自动回收。"
+      impact: "严禁直接隔离删除或创建 Junction；请先停止 Podman Machine，再通过原生 virtdisk.dll 压缩空洞或使用 wsl --manage --move 迁移。"
+    actions:
+      - type: command
+        label: "使用 virtdisk.dll 无损压缩虚拟磁盘空洞"
+        template_id: "compact_vhdx"
+      - type: native_move
+        label: "使用 wsl --manage --move 原生迁至其他盘"
+        template_id: "wsl_manage_move"
+        guide: "先执行 podman machine stop 与 wsl --shutdown，再使用 wsl --manage podman-machine-default --move <TargetDir> 迁移至数据盘。"
+
+  - id: dev-e2e-browser-caches
+    name: Puppeteer / Cypress 自动化测试浏览器缓存
+    category: dev
+    risk_level: safe
+    match:
+      paths:
+        - "%USERPROFILE%\\.cache\\puppeteer"
+        - "%PUPPETEER_CACHE_DIR%"
+        - "%LOCALAPPDATA%\\Cypress\\Cache"
+        - "%CYPRESS_CACHE_FOLDER%"
+    explain:
+      summary: "Puppeteer 与 Cypress 端到端测试框架下载的多版本独立浏览器与二进制包，升级版本后旧版二进制长期残留。"
+      impact: "清理不影响项目源码与测试用例，下次执行测试时按需重新拉取当前版本；推荐配置 PUPPETEER_CACHE_DIR（或 CYPRESS_CACHE_FOLDER）引流至其他盘。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+      - type: env_redirect
+        label: "配置 PUPPETEER_CACHE_DIR 引流至其他盘"
+        env_var: "PUPPETEER_CACHE_DIR"
+        default_subdir: "DevCache\\puppeteer"
+
+  - id: dev-flutter-pub-cache
+    name: Flutter / Dart Pub 全局包缓存
+    category: dev
+    risk_level: safe
+    match:
+      paths:
+        - "%LOCALAPPDATA%\\Pub\\Cache"
+        - "%PUB_CACHE%"
+    explain:
+      summary: "Flutter 与 Dart 通过 pub get 下载的托管包与 Git 依赖缓存，跨项目长期开发易积累数 GB 旧版本。"
+      impact: "清理不影响项目代码，下次运行 flutter pub get 时按需重新下载；建议配置 PUB_CACHE 环境变量引流至其他盘。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+      - type: env_redirect
+        label: "配置 PUB_CACHE 引流至其他盘"
+        env_var: "PUB_CACHE"
+        default_subdir: "DevCache\\pub-cache"
+
+  - id: dev-pixi-rattler-cache
+    name: Pixi / Rattler Conda 与 PyPI 包缓存
+    category: dev
+    risk_level: safe
+    match:
+      paths:
+        - "%LOCALAPPDATA%\\rattler\\cache"
+        - "%RATTLER_CACHE_DIR%"
+        - "%PIXI_CACHE_DIR%"
+    explain:
+      summary: "Pixi / Rattler（prefix.dev）管理 Python、CUDA 与 Conda-Forge 依赖时写入的全局包缓存，AI/科学计算环境常迅速膨胀至 5–30 GB。"
+      impact: "仅包含可重新下载的全局包缓存，绝不触碰项目内 .pixi 环境与 %USERPROFILE%\\.pixi 全局工具；推荐配置 PIXI_CACHE_DIR 引流至其他盘。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+      - type: env_redirect
+        label: "配置 PIXI_CACHE_DIR 引流至其他盘"
+        env_var: "PIXI_CACHE_DIR"
+        default_subdir: "DevCache\\pixi"
+
+  - id: dev-compiler-caches
+    name: sccache / ccache 分布式与本地编译对象缓存
+    category: dev
+    risk_level: safe
+    match:
+      paths:
+        - "%LOCALAPPDATA%\\Mozilla\\sccache\\cache"
+        - "%SCCACHE_DIR%"
+        - "%LOCALAPPDATA%\\ccache"
+        - "%CCACHE_DIR%"
+    explain:
+      summary: "sccache（Rust / C++ / Chromium）与 ccache（C / C++ / CMake / AI 原生扩展）在本地保存的编译产物缓存，长期编译常占 5–50 GB。"
+      impact: "100% 为可重建的编译对象缓存，清理绝不影响项目源码与工具链，仅在下次编译时发生缓存未命中；建议配置 SCCACHE_DIR 引流至数据盘。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+      - type: env_redirect
+        label: "配置 SCCACHE_DIR 引流至其他盘"
+        env_var: "SCCACHE_DIR"
+        default_subdir: "DevCache\\sccache"
+
+  - id: dev-python-poetry-pdm-cache
+    name: Python Poetry / PDM 包下载缓存
+    category: dev
+    risk_level: safe
+    match:
+      paths:
+        - "%LOCALAPPDATA%\\pypoetry\\Cache\\artifacts"
+        - "%LOCALAPPDATA%\\pypoetry\\Cache\\cache"
+        - "%LOCALAPPDATA%\\pdm\\Cache"
+    explain:
+      summary: "Poetry（精确限定于 artifacts 与 cache 子目录，严格避开 pypoetry\\Cache\\virtualenvs）与 PDM 下载的 wheel 和元数据缓存。"
+      impact: "绝不触碰 Poetry 托管的虚拟环境（virtualenvs）与项目源码，下次安装新依赖时按需重新下载。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+
+  - id: dev-deno-zig-cache
+    name: Deno 与 Zig 全局依赖及编译缓存
+    category: dev
+    risk_level: safe
+    match:
+      paths:
+        - "%LOCALAPPDATA%\\deno\\deps"
+        - "%LOCALAPPDATA%\\deno\\gen"
+        - "%LOCALAPPDATA%\\deno\\npm"
+        - "%LOCALAPPDATA%\\deno\\registries"
+        - "%DENO_DIR%"
+        - "%LOCALAPPDATA%\\zig"
+        - "%ZIG_GLOBAL_CACHE_DIR%"
+    explain:
+      summary: "Deno 缓存的远程模块、npm 包与转译产物，以及 Zig 编译器全局标准库与 LLVM 中间对象缓存，跨版本构建常累积数 GB。"
+      impact: "严格避开 %USERPROFILE%\\.deno\\bin 已安装命令行工具与项目源码，清理后下次运行或构建时按需自动重建。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+      - type: env_redirect
+        label: "配置 DENO_DIR 引流至其他盘"
+        env_var: "DENO_DIR"
+        default_subdir: "DevCache\\deno"
+
+  - id: dev-cargo-git-cache
+    name: Rust Cargo Git 依赖克隆与检出缓存
+    category: dev
+    risk_level: safe
+    match:
+      paths:
+        - "%USERPROFILE%\\.cargo\\git\\db"
+        - "%USERPROFILE%\\.cargo\\git\\checkouts"
+        - "%CARGO_HOME%\\git\\db"
+        - "%CARGO_HOME%\\git\\checkouts"
+    explain:
+      summary: "Cargo 拉取 Git 依赖仓库时在 .cargo\\git 下累积的裸仓库（db）与历史提交检出树（checkouts），多分支开发常占数 GB。"
+      impact: "严格避开 .cargo\\bin 已安装工具、config.toml 与 credentials.toml，清理后下次构建自动重新拉取当前锁定提交。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+      - type: native_move
+        label: "设置 CARGO_HOME 将整个 Cargo 根迁至其他盘"
+        guide: "在用户环境变量设置 CARGO_HOME=D:\\DevCache\\cargo 并整体迁移 .cargo 目录后重启终端。"
+
+  - id: dev-rustup-toolchains
+    name: Rustup 多版本工具链与跨平台目标库（toolchains）
+    category: dev
+    risk_level: migrate
+    match:
+      paths:
+        - "%USERPROFILE%\\.rustup\\toolchains"
+        - "%RUSTUP_HOME%\\toolchains"
+    explain:
+      summary: "rustup 安装的 stable / nightly / 历史固定版本及 Android/WASM 交叉编译目标库，常占 5–20 GB。"
+      impact: "包含当前活跃编译器工具链，严禁直接当作垃圾删除；优先运行 rustup toolchain uninstall 卸载闲置版本，或设置 RUSTUP_HOME 整体迁移。"
+    actions:
+      - type: native_move
+        label: "使用 rustup toolchain list/uninstall 精简旧版或配置 RUSTUP_HOME"
+        guide: "在终端运行 rustup toolchain list 查看冗余版本并用 rustup toolchain uninstall <toolchain> 精准移除；如需迁盘，设置 RUSTUP_HOME 并整体移动 .rustup。"
+      - type: migrate
+        label: "无损搬家（事务性 Junction）"
+        default_subdir: "DevTools\\RustupToolchains"
+
+  - id: dev-go-sdk-versions
+    name: Go 多版本 SDK 下载安装目录（%USERPROFILE%\\sdk\\go1.*）
+    category: dev
+    risk_level: migrate
+    match:
+      paths:
+        - "%USERPROFILE%\\sdk\\go1.*"
+        - "%USERPROFILE%\\sdk\\go2.*"
+    explain:
+      summary: "通过 golang.org/dl 或 Go toolchain 自动下载机制保存在 %USERPROFILE%\\sdk\\go1.*（及 go2.*）的多版本 Go SDK 发行包。"
+      impact: "精确限定于带主版本号的 go1.*/go2.* 目录，严格避开 sdk 下 google-*/godot-*/go-* 普通工程目录；包含可用编译器版本，严禁盲目当作临时缓存直删。"
+    actions:
+      - type: native_move
+        label: "核对当前活跃 Go 版本后手动移除闲置旧版 SDK"
+        guide: "运行 go version 确认当前使用版本，移除 %USERPROFILE%\\sdk 下不再需要的历史 go1.xx 目录，或设置 GOTOOLCHAIN=local。"
+      - type: migrate
+        label: "无损搬家（事务性 Junction）"
+        default_subdir: "DevTools\\GoSDK"
+
+  - id: dev-golangci-lint-cache
+    name: golangci-lint 静态分析缓存
+    category: dev
+    risk_level: safe
+    match:
+      paths:
+        - "%LOCALAPPDATA%\\golangci-lint"
+        - "%GOLANGCI_LINT_CACHE%"
+    explain:
+      summary: "golangci-lint 对大型 Go 仓库执行增量静态检查时写入的分析结果缓存，长期累积可达数 GB。"
+      impact: "100% 可重建缓存，绝不触碰 Go 源码与 .golangci.yml 配置；支持通过 GOLANGCI_LINT_CACHE 引流至其他盘。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+      - type: env_redirect
+        label: "配置 GOLANGCI_LINT_CACHE 引流至其他盘"
+        env_var: "GOLANGCI_LINT_CACHE"
+        default_subdir: "DevCache\\golangci-lint"
+
+  - id: dev-android-build-cache
+    name: Android SDK / AGP 本地构建与下载缓存
+    category: dev
+    risk_level: safe
+    match:
+      paths:
+        - "%USERPROFILE%\\.android\\cache"
+        - "%USERPROFILE%\\.android\\build-cache"
+    explain:
+      summary: "Android Gradle Plugin 与 SDK 工具在 .android 下生成的临时 dex 预构建缓存与元数据缓存。"
+      impact: "精确限定于 cache 与 build-cache 子目录，严格避开 debug.keystore 签名密钥、adbkey 与 avd 模拟器镜像，清理安全。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+
+  - id: dev-gradle-daemon-logs
+    name: Gradle 后台守护进程历史日志（daemon）
+    category: dev
+    risk_level: safe
+    match:
+      paths:
+        - "%USERPROFILE%\\.gradle\\daemon"
+        - "%GRADLE_USER_HOME%\\daemon"
+    explain:
+      summary: "Gradle Daemon 每次构建后遗留的历史输出日志（daemon-*.out.log），跨版本长期开发易堆积数百 MB 至数 GB。"
+      impact: "精确避开 gradle.properties、init.d 脚本与认证配置，正在运行的守护进程日志会自动被占用检查跳过。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+
+  - id: dev-jdks-toolchains
+    name: IntelliJ / Gradle 自动下载的多版本 JDK 目录
+    category: dev
+    risk_level: migrate
+    match:
+      paths:
+        - "%USERPROFILE%\\.jdks"
+        - "%USERPROFILE%\\.gradle\\jdks"
+    explain:
+      summary: "JetBrains IDE 与 Gradle Toolchains 自动拉取存放在 C 盘的各版本 OpenJDK / Corretto / Temurin 运行时，常占 2–10 GB。"
+      impact: "被活跃 Java/Kotlin/Android 项目直接引用，严禁直接当作垃圾删除；建议关闭 IDE 后清理淘汰版本或无损搬家。"
+    actions:
+      - type: native_move
+        label: "在 IDE「Project Structure → SDKs」移除闲置 JDK 并更改下载目录"
+        guide: "在 IntelliJ IDEA / Android Studio 中删除不再使用的旧版 JDK 配置后，再移除对应子目录或整体无损搬家。"
+      - type: migrate
+        label: "无损搬家（事务性 Junction）"
+        default_subdir: "DevTools\\JDKs"
+
+  - id: dev-sbt-coursier-cache
+    name: Scala / sbt / Ivy / Coursier 依赖下载缓存
+    category: dev
+    risk_level: safe
+    match:
+      paths:
+        - "%LOCALAPPDATA%\\Coursier\\cache"
+        - "%COURSIER_CACHE%"
+        - "%USERPROFILE%\\.ivy2\\cache"
+        - "%USERPROFILE%\\.sbt\\boot"
+    explain:
+      summary: "Scala、Metals、sbt 与 Coursier 下载的 JAR 依赖与引导器缓存，长期 JVM 工程开发易占数 GB。"
+      impact: "严格避开 .sbt 全局插件配置与个人凭据文件，清理后下次构建按需重新下载；支持配置 COURSIER_CACHE 引流。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+      - type: env_redirect
+        label: "配置 COURSIER_CACHE 引流至其他盘"
+        env_var: "COURSIER_CACHE"
+        default_subdir: "DevCache\\coursier"
+
+  - id: dev-unity-hub-cache
+    name: Unity Hub 客户端渲染缓存与运行日志
+    category: dev
+    risk_level: safe
+    match:
+      paths:
+        - "%APPDATA%\\UnityHub\\Cache"
+        - "%APPDATA%\\UnityHub\\Code Cache"
+        - "%APPDATA%\\UnityHub\\GPUCache"
+        - "%APPDATA%\\UnityHub\\DawnCache"
+        - "%APPDATA%\\UnityHub\\logs"
+    explain:
+      summary: "Unity Hub（Electron）客户端产生的网页资源缓存、GPU 缓存与安装诊断日志。"
+      impact: "精确避开 projects-v1.json 工程列表、secondaryInstallPath.json 与 Unity 许可证文件，清理安全。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+
+  - id: dev-unity-editors
+    name: Unity Hub 默认 C 盘编辑器安装目录（Hub\\Editor）
+    category: dev
+    risk_level: migrate
+    match:
+      paths:
+        - "%PROGRAMFILES%\\Unity\\Hub\\Editor"
+    explain:
+      summary: "Unity Hub 默认安装在 C 盘的多版本 Unity Editor 及 Android/WebGL/IL2CPP 构建模块，常占 15–60 GB。"
+      impact: "属于包含原生工具链与符号链接的大型程序安装目录，严禁直接删除或强套 Junction；请在 Unity Hub 设置更改安装位置并管理旧版。"
+    actions:
+      - type: native_move
+        label: "在 Unity Hub「Preferences → Installs」更改安装路径并卸载旧版本"
+        guide: "打开 Unity Hub → Preferences → Installs 将 Installs location 改至其他盘，并在 Installs 列表卸载不再需要的历史 Unity 版本。"
+
+  - id: dev-unity-locallow-cache
+    name: Unity AssetBundle 共享缓存与 UPM 注册表缓存
+    category: dev
+    risk_level: safe
+    match:
+      paths:
+        - "%USERPROFILE%\\AppData\\LocalLow\\Unity\\Caches"
+        - "%LOCALAPPDATA%\\Unity\\cache\\upm"
+    explain:
+      summary: "Unity 运行时与编辑器在 LocalLow 写入的共享 AssetBundle 缓存及 UPM 包注册表元数据缓存。"
+      impact: "严格避开工程源码 Assets/、ProjectSettings/ 与游戏存档目录，清理后按需自动重建。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+
+  - id: dev-unreal-caches
+    name: Unreal Engine 编辑器日志、中间缓存与构建工具缓存
+    category: dev
+    risk_level: safe
+    match:
+      paths:
+        - "%LOCALAPPDATA%\\UnrealEngine\\*\\Saved\\Logs"
+        - "%LOCALAPPDATA%\\UnrealEngine\\*\\Intermediate"
+        - "%LOCALAPPDATA%\\UnrealBuildTool"
+        - "%LOCALAPPDATA%\\UnrealHeaderTool"
+    explain:
+      summary: "Unreal Engine 各版本在 Local AppData 下残留的编辑器日志、中间产物与 UBT/UHT 工具缓存。"
+      impact: "精确避开共享 DerivedDataCache（独立规则保护为 migrate）与所有项目源码/蓝图/资产目录，清理安全。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+
+  - id: dev-unreal-vault-cache
+    name: Epic / Unreal Marketplace & Fab 离线资产库缓存（VaultCache）
+    category: dev
+    risk_level: migrate
+    match:
+      paths:
+        - "%PROGRAMDATA%\\Epic\\EpicGamesLauncher\\VaultCache"
+    explain:
+      summary: "Epic Games Launcher 为 Unreal Engine 下载缓存的 Marketplace / Fab 3D 资产包与示例工程，常占 20–100+ GB。"
+      impact: "重新下载耗时极长，严禁当作临时垃圾直接清理；优先在 Epic 启动器设置更改 Vault Cache Location，或关闭后无损搬家。"
+    actions:
+      - type: native_move
+        label: "在 Epic Games Launcher「设置 → 编辑保管库缓存位置」原生迁移"
+        guide: "打开 Epic Games Launcher → 设置 → 点击「编辑保管库缓存位置」选择数据盘目录，并将现有 VaultCache 内容平移过去。"
+      - type: migrate
+        label: "无损搬家（事务性 Junction）"
+        default_subdir: "DevCache\\UnrealVaultCache"
+
+  - id: dev-godot-cache
+    name: Godot Engine 着色器缓存与运行日志
+    category: dev
+    risk_level: safe
+    match:
+      paths:
+        - "%LOCALAPPDATA%\\Godot\\shader_cache"
+        - "%APPDATA%\\Godot\\logs"
+    explain:
+      summary: "Godot 编辑器生成的 Vulkan/OpenGL 着色器缓存与排障日志。"
+      impact: "严格避开 editor_settings-*.tres 编辑器配置、export_templates 导出模板与个人游戏工程目录。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+
+  - id: dev-godot-templates
+    name: Godot Engine 多版本导出模板库（export_templates）
+    category: dev
+    risk_level: migrate
+    match:
+      paths:
+        - "%APPDATA%\\Godot\\export_templates"
+    explain:
+      summary: "Godot 各版本下载的 Windows/Android/Web/iOS 导出模板集合，每个版本常占 1–2 GB。"
+      impact: "重新下载耗时较长，严禁标为安全自动清空；建议按需清理旧版模板或关闭 Godot 后无损搬家。"
+    actions:
+      - type: native_move
+        label: "在 Godot「编辑器 → 管理导出模板」移除旧版本模板"
+        guide: "打开 Godot → 编辑器 → 管理导出模板，删除不再使用的历史版本导出模板以安全释放空间。"
+      - type: migrate
+        label: "无损搬家（事务性 Junction）"
+        default_subdir: "DevTools\\GodotTemplates"
+
+  - id: dev-mamba-pkgs
+    name: Mamba / Micromamba 包缓存仓库
+    category: dev
+    risk_level: command
+    match:
+      paths:
+        - "%LOCALAPPDATA%\\mamba\\cache"
+        - "%USERPROFILE%\\.mamba\\pkgs"
+        - "%MAMBA_ROOT_PREFIX%\\pkgs"
+    explain:
+      summary: "Mamba / Micromamba 解压保存的科学计算与 AI 依赖包缓存，与各环境通过硬链接共享底层文件。"
+      impact: "因与活跃环境硬链接共享，严禁直接整目录删空；必须使用官方 mamba clean --all 或 micromamba clean --all 安全回收未引用缓存。"
+    actions:
+      - type: native_move
+        label: "使用官方命令清理并配置 MAMBA_ROOT_PREFIX 外迁"
+        guide: "在终端执行 micromamba clean --all --yes（或 mamba clean --all）安全清理悬空包；如需根治 C 盘占用，配置 MAMBA_ROOT_PREFIX 指向数据盘。"
+
+  - id: dev-python-linters-cache
+    name: Python Ruff / pre-commit / pip-tools 静态检查与钩子缓存
+    category: dev
+    risk_level: safe
+    match:
+      paths:
+        - "%LOCALAPPDATA%\\ruff\\cache"
+        - "%RUFF_CACHE_DIR%"
+        - "%USERPROFILE%\\.cache\\pre-commit"
+        - "%PRE_COMMIT_HOME%"
+        - "%USERPROFILE%\\.cache\\pip-tools"
+    explain:
+      summary: "Ruff 代码检查缓存、pre-commit 为各仓库历史提交缓存的孤立钩子环境以及 pip-tools 依赖解析缓存。"
+      impact: "仅包含可自动重建的工具缓存，绝不触碰项目源码、.pre-commit-config.yaml 与业务虚拟环境；推荐配置 PRE_COMMIT_HOME 引流。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+      - type: env_redirect
+        label: "配置 PRE_COMMIT_HOME 引流至其他盘"
+        env_var: "PRE_COMMIT_HOME"
+        default_subdir: "DevCache\\pre-commit"
+
+  - id: dev-corepack-monorepo-cache
+    name: Corepack / Turborepo / Nx 前端 Monorepo 构建缓存
+    category: dev
+    risk_level: safe
+    match:
+      paths:
+        - "%LOCALAPPDATA%\\node\\corepack"
+        - "%COREPACK_HOME%"
+        - "%LOCALAPPDATA%\\turbo\\cache"
+        - "%TURBO_CACHE_DIR%"
+        - "%LOCALAPPDATA%\\nx\\cache"
+    explain:
+      summary: "Node.js Corepack 缓存的多版本包管理器，以及 Turborepo / Nx 本地任务增量编译缓存，大型前端 Monorepo 常占数 GB。"
+      impact: "100% 可重建缓存，绝不触碰项目源码与 node_modules；支持通过 COREPACK_HOME 引流至数据盘。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+      - type: env_redirect
+        label: "配置 COREPACK_HOME 引流至其他盘"
+        env_var: "COREPACK_HOME"
+        default_subdir: "DevCache\\corepack"
+
+  - id: dev-node-version-managers
+    name: nvm-windows / fnm / Volta 多版本 Node.js 运行时仓库
+    category: dev
+    risk_level: migrate
+    match:
+      paths:
+        - "%APPDATA%\\nvm"
+        - "%APPDATA%\\fnm\\node-versions"
+        - "%LOCALAPPDATA%\\Volta\\tools\\image"
+    explain:
+      summary: "nvm-windows、fnm 与 Volta 安装并长期留存在 C 盘的各历史版本 Node.js 运行时与全局包快照。"
+      impact: "包含当前活跃命令行工具与符号链接垫片（shim），严禁直接隔离删除或强套 Junction；请使用对应版本管理器命令卸载淘汰旧版本。"
+    actions:
+      - type: native_move
+        label: "使用 nvm/fnm/volta 官方命令卸载旧版并重定向根目录"
+        guide: "运行 nvm list / fnm list 核查闲置旧版后使用 nvm uninstall <ver> 或 fnm uninstall <ver> 安全移除；如需迁盘，配置 NVM_HOME / FNM_DIR / VOLTA_HOME。"
+
+  - id: dev-selenium-browser-cache
+    name: Selenium Manager 自动下载浏览器与驱动缓存
+    category: dev
+    risk_level: safe
+    match:
+      paths:
+        - "%USERPROFILE%\\.cache\\selenium"
+        - "%SE_CACHE_PATH%"
+    explain:
+      summary: "Selenium 4+ Manager 自动拉取的 Chrome for Testing / GeckoDriver / ChromeDriver 多版本二进制缓存。"
+      impact: "清理不影响测试源码与配置，下次运行自动化测试时按需重新拉取当前版本；支持通过 SE_CACHE_PATH 引流。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+      - type: env_redirect
+        label: "配置 SE_CACHE_PATH 引流至其他盘"
+        env_var: "SE_CACHE_PATH"
+        default_subdir: "DevCache\\selenium"
+
+  - id: dev-jetbrains-toolbox-apps
+    name: JetBrains Toolbox 默认 C 盘多版本 IDE 安装目录
+    category: dev
+    risk_level: migrate
+    match:
+      paths:
+        - "%LOCALAPPDATA%\\JetBrains\\Toolbox\\apps"
+    explain:
+      summary: "JetBrains Toolbox 默认安装在 C 盘的全部 IDE 本体与保留回滚的历史版本（IDEA / PyCharm / RustRover / WebStorm 等），常占 10–30 GB。"
+      impact: "包含完整 IDE 可执行程序与内部符号链接，严禁直接隔离或建 Junction；请在 Toolbox 设置中原生修改 Tools install location。"
+    actions:
+      - type: native_move
+        label: "在 JetBrains Toolbox「Settings → Tools」更改安装目录"
+        guide: "打开 JetBrains Toolbox → Settings → Tools → 修改 Tools install location 至数据盘，并清理不需要的旧版 IDE。"
+
+  - id: dev-jetbrains-jcef-caches
+    name: JetBrains IDE 内嵌浏览器缓存（jcef_cache）与临时目录
+    category: dev
+    risk_level: safe
+    match:
+      paths:
+        - "%LOCALAPPDATA%\\JetBrains\\*\\jcef_cache"
+        - "%LOCALAPPDATA%\\JetBrains\\*\\tmp"
+    explain:
+      summary: "JetBrains IDE 预览 Markdown、AI 助手与网页文档时产生的 Chromium（JCEF）磁盘缓存与临时目录。"
+      impact: "严格避开 %APPDATA%\\JetBrains 下的个人设置、快捷键方案、数据库驱动配置与项目文件，清理安全。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+
+  - id: dev-docker-desktop-cache
+    name: Docker Desktop 桌面客户端界面缓存与诊断日志
+    category: dev
+    risk_level: safe
+    match:
+      paths:
+        - "%LOCALAPPDATA%\\Docker\\log"
+        - "%APPDATA%\\Docker\\log"
+        - "%LOCALAPPDATA%\\Docker\\Desktop\\Cache"
+        - "%LOCALAPPDATA%\\Docker\\Desktop\\GPUCache"
+    explain:
+      summary: "Docker Desktop Windows 桌面界面产生的日志归档与 Electron 渲染缓存。"
+      impact: "精确避开 %LOCALAPPDATA%\\Docker\\wsl 虚拟磁盘、settings-store.json 与 %USERPROFILE%\\.docker\\config.json 认证凭据，清理安全。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+
+  - id: dev-api-git-desktop-caches
+    name: Postman / GitHub Desktop / Insomnia / Apifox 客户端缓存与日志
+    category: dev
+    risk_level: safe
+    match:
+      paths:
+        - "%APPDATA%\\Postman\\Cache"
+        - "%APPDATA%\\Postman\\Code Cache"
+        - "%APPDATA%\\Postman\\GPUCache"
+        - "%APPDATA%\\Postman\\logs"
+        - "%APPDATA%\\GitHub Desktop\\Cache"
+        - "%APPDATA%\\GitHub Desktop\\Code Cache"
+        - "%APPDATA%\\GitHub Desktop\\GPUCache"
+        - "%APPDATA%\\GitHub Desktop\\logs"
+        - "%APPDATA%\\Insomnia\\Cache"
+        - "%APPDATA%\\Insomnia\\GPUCache"
+        - "%APPDATA%\\Apifox\\Cache"
+        - "%APPDATA%\\Apifox\\GPUCache"
+        - "%APPDATA%\\Apifox\\logs"
+    explain:
+      summary: "Postman、GitHub Desktop、Insomnia 与 Apifox 桌面端（Electron）积累的静态网页缓存、GPU 着色器缓存与排障日志。"
+      impact: "严格避开接口集合数据库、环境变量、Cookies、OAuth 令牌与本地 Git 仓库，清理安全。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+
+  - id: dev-bazel-conan-cache
+    name: Bazel 输出工作区与 Conan C/C++ 本地包仓库
+    category: dev
+    risk_level: migrate
+    match:
+      paths:
+        - "%LOCALAPPDATA%\\_bazel_*"
+        - "%USERPROFILE%\\_bazel_*"
+        - "%LOCALAPPDATA%\\Bazelisk"
+        - "%USERPROFILE%\\.conan2\\p"
+        - "%CONAN_HOME%\\p"
+    explain:
+      summary: "Bazel 构建系统在 C 盘默认创建的输出根（_bazel_*）以及 Conan 2 C/C++ 包缓存，大型 C++/Monorepo 工程常占 20–80 GB。"
+      impact: "全量重建耗时极高，严禁当作轻缓存盲删；建议通过 --output_user_root 或 CONAN_HOME 引流至高速数据盘，或执行无损搬家。"
+    actions:
+      - type: native_move
+        label: "配置 Bazel --output_user_root 或 CONAN_HOME 迁至数据盘"
+        guide: "在 .bazelrc 添加 startup --output_user_root=D:/DevCache/bazel，或配置环境变量 CONAN_HOME=D:\\DevCache\\conan2 后清理旧输出根。"
+      - type: migrate
+        label: "无损搬家（事务性 Junction）"
+        default_subdir: "DevCache\\BazelConan"
+
+  - id: dev-cloud-iac-caches
+    name: Terraform 插件缓存、Helm 仓库缓存与 kubectl 发现缓存
+    category: dev
+    risk_level: safe
+    match:
+      paths:
+        - "%APPDATA%\\terraform.d\\plugin-cache"
+        - "%TF_PLUGIN_CACHE_DIR%"
+        - "%LOCALAPPDATA%\\helm\\cache"
+        - "%HELM_CACHE_HOME%"
+        - "%USERPROFILE%\\.kube\\cache"
+    explain:
+      summary: "Terraform Provider 二进制插件缓存、Helm Chart 索引缓存与 kubectl API 发现缓存，多云运维环境易累积数 GB。"
+      impact: "严格避开 %USERPROFILE%\\.kube\\config 集群凭据、.aws 密钥与项目 terraform.tfstate 状态文件，清理安全。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+      - type: env_redirect
+        label: "配置 TF_PLUGIN_CACHE_DIR 引流至其他盘"
+        env_var: "TF_PLUGIN_CACHE_DIR"
+        default_subdir: "DevCache\\terraform-plugins"
+
+  - id: dev-composer-ruby-cache
+    name: PHP Composer 与 Ruby Gem/Bundler 包下载缓存
+    category: dev
+    risk_level: safe
+    match:
+      paths:
+        - "%LOCALAPPDATA%\\Composer\\files"
+        - "%LOCALAPPDATA%\\Composer\\repo"
+        - "%COMPOSER_CACHE_DIR%"
+        - "%USERPROFILE%\\.gem\\cache"
+        - "%USERPROFILE%\\.bundle\\cache"
+    explain:
+      summary: "PHP Composer 缓存的压缩包与元数据索引，以及 Ruby Gem / Bundler 下载的本地 .gem 归档缓存。"
+      impact: "精确限定于 files/repo 与 cache 子目录，严禁触碰 %APPDATA%\\Composer\\auth.json 私有仓库凭据与项目 vendor 目录。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+      - type: env_redirect
+        label: "配置 COMPOSER_CACHE_DIR 引流至其他盘"
+        env_var: "COMPOSER_CACHE_DIR"
+        default_subdir: "DevCache\\composer"
+
+  - id: dev-dotnet-http-symbol-cache
+    name: .NET NuGet HTTP/插件缓存与本地符号缓存（SymbolCache）
+    category: dev
+    risk_level: safe
+    match:
+      paths:
+        - "%LOCALAPPDATA%\\NuGet\\http-cache"
+        - "%LOCALAPPDATA%\\NuGet\\plugins-cache"
+        - "%LOCALAPPDATA%\\Temp\\SymbolCache"
+        - "%LOCALAPPDATA%\\Microsoft\\dotnet-interactive\\cache"
+    explain:
+      summary: ".NET / Visual Studio 调试与恢复依赖期间生成的 NuGet HTTP 响应缓存、插件缓存与 PDB 调试符号本地缓存。"
+      impact: "独立于 .nuget\\packages 活跃包仓库，清理后不影响已有项目离线编译，下次调试按需重新拉取符号。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+
+  - id: dev-msys2-pacman-cache
+    name: MSYS2 / MinGW pacman 历史软件包归档缓存
+    category: dev
+    risk_level: safe
+    match:
+      paths:
+        - "%SYSTEMDRIVE%\\msys64\\var\\cache\\pacman\\pkg"
+    explain:
+      summary: "MSYS2 执行 pacman -Syu 升级后默认永久保留的全部历史 .pkg.tar.zst 离线安装包，常占 2–15 GB。"
+      impact: "仅包含已安装工具的历史压缩归档，严格避开 msys64\\home 用户目录、etc 配置与 usr 运行库，清理安全。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+
+  - id: dev-local-databases
+    name: 本地开发数据库数据目录（PostgreSQL / MySQL / MongoDB / LocalDB）
+    category: dev
+    risk_level: migrate
+    match:
+      paths:
+        - "%PROGRAMDATA%\\PostgreSQL"
+        - "%PROGRAMDATA%\\MySQL"
+        - "%PROGRAMDATA%\\MongoDB"
+        - "%LOCALAPPDATA%\\Microsoft\\Microsoft SQL Server Local DB"
+    explain:
+      summary: "开发机默认落盘 C 盘的 PostgreSQL、MySQL、MongoDB 与 SQL Server LocalDB 事务数据文件与 WAL 日志，长期开发常达数十 GB。"
+      impact: "属于持续锁定的核心业务/测试数据库文件，严禁直接隔离删除或强套 Junction；必须先停止数据库服务并按官方流程备份迁移数据目录。"
+    actions:
+      - type: native_move
+        label: "停止数据库服务并按官方配置迁移 data 目录"
+        guide: "先备份库并停止对应 Windows 数据库服务，再修改 postgresql.conf / my.ini / mongod.cfg 的数据目录路径（或服务启动参数 -D）平移至数据盘。"
+
+  - id: dev-credentials-ssh-gpg
+    name: 开发者高敏私钥与云凭据目录（.ssh / gnupg / .aws）
+    category: dev
+    risk_level: forbidden
+    match:
+      paths:
+        - "%USERPROFILE%\\.ssh"
+        - "%APPDATA%\\gnupg"
+        - "%USERPROFILE%\\.gnupg"
+        - "%USERPROFILE%\\.aws"
+    explain:
+      summary: "SSH 非对称私钥（id_ed25519 / id_rsa）、GPG 密钥环与 AWS CLI 访问凭据所在的高敏感安全目录。"
+      impact: "绝对禁止任何自动清理、隔离或无损搬家操作，防止密钥丢失、ACL 权限破坏或登录鉴权中断。"
+    actions: []

@@ -1,0 +1,1077 @@
+# DiskPulse 内置规则库 · AI 工具与模型运行时（56 条）
+# 规范：docs/specs/04-V1.2全域规则图谱与软件归属规格.md
+# 原则：
+# - 编辑器仅匹配安全缓存与日志目录，绝不触碰 User/settings.json、凭据库或工作区源码。
+# - 本地 AI 模型权重一律标为 migrate（🟠），严禁标为 safe 或绑定 quarantine 动作。
+
+rules:
+  - id: ai-uv-cache
+    name: Python uv / uvx 包缓存
+    category: ai
+    risk_level: safe
+    match:
+      paths:
+        - "%LOCALAPPDATA%\\uv\\cache"
+        - "%USERPROFILE%\\.cache\\uv"
+        - "%UV_CACHE_DIR%"
+    explain:
+      summary: "AI 编程与 MCP 工具通过 uv/uvx 下载的 Python wheel 与源码构建缓存，长期只增不减。"
+      impact: "清空不影响已有虚拟环境，仅在下次安装新依赖时重新下载。"
+    actions:
+      - type: command
+        label: "使用官方命令精准裁剪旧缓存"
+        template_id: "uv_cache_prune"
+      - type: env_redirect
+        label: "配置 UV_CACHE_DIR 引流至其他盘"
+        env_var: "UV_CACHE_DIR"
+        default_subdir: "DevCache\\uv"
+      - type: quarantine
+        label: "移入隔离区清理"
+
+  - id: ai-cursor-cache
+    name: Cursor 编辑器渲染与扩展缓存
+    category: ai
+    risk_level: safe
+    match:
+      paths:
+        - "%APPDATA%\\Cursor\\Cache"
+        - "%APPDATA%\\Cursor\\CachedData"
+        - "%APPDATA%\\Cursor\\Code Cache"
+        - "%APPDATA%\\Cursor\\GPUCache"
+        - "%APPDATA%\\Cursor\\DawnCache"
+        - "%APPDATA%\\Cursor\\CachedExtensionVSIXs"
+        - "%APPDATA%\\Cursor\\logs"
+    explain:
+      summary: "Cursor（Electron/Chromium）产生的网页渲染缓存、旧版扩展安装包与运行日志。"
+      impact: "清理不影响 User/settings.json、已安装扩展与对话记录，重启 Cursor 后按需重建。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+
+  - id: ai-vscode-cache
+    name: VS Code 编辑器渲染与扩展缓存
+    category: ai
+    risk_level: safe
+    match:
+      paths:
+        - "%APPDATA%\\Code\\Cache"
+        - "%APPDATA%\\Code\\CachedData"
+        - "%APPDATA%\\Code\\Code Cache"
+        - "%APPDATA%\\Code\\GPUCache"
+        - "%APPDATA%\\Code\\DawnCache"
+        - "%APPDATA%\\Code\\CachedExtensionVSIXs"
+        - "%APPDATA%\\Code\\logs"
+        - "%SCOOP%\\persist\\vscode\\data\\user-data\\Cache"
+        - "%SCOOP%\\persist\\vscode\\data\\user-data\\CachedData"
+        - "%SCOOP%\\persist\\vscode\\data\\user-data\\Code Cache"
+        - "%SCOOP%\\persist\\vscode\\data\\user-data\\GPUCache"
+        - "%SCOOP%\\persist\\vscode\\data\\user-data\\DawnCache"
+        - "%SCOOP%\\persist\\vscode\\data\\user-data\\CachedExtensionVSIXs"
+        - "%SCOOP%\\persist\\vscode\\data\\user-data\\logs"
+    explain:
+      summary: "VS Code（含 Scoop 便携模式）升级与日常使用积累的 V8 字节码缓存、GPU 缓存、历史 VSIX 安装包与日志。"
+      impact: "清理不触碰个人设置与工作区状态，下次启动自动重新生成必要缓存。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+
+  - id: ai-vscode-extensions
+    name: VS Code 本地扩展目录
+    category: ai
+    risk_level: migrate
+    match:
+      paths:
+        - "%USERPROFILE%\\.vscode\\extensions"
+        - "%SCOOP%\\persist\\vscode\\data\\extensions"
+    explain:
+      summary: "VS Code 已安装的编程语言服务、AI 插件与历史残留扩展体积往往达数 GB。"
+      impact: "属于活跃运行组件不可直接当作垃圾删除；建议关闭编辑器后无损搬家至其他盘。"
+    actions:
+      - type: migrate
+        label: "无损搬家（事务性 Junction）"
+        default_subdir: "DevTools\\VSCodeExtensions"
+      - type: native_move
+        label: "通过启动参数 --extensions-dir 指定新目录"
+        guide: "在 VS Code 快捷方式目标追加 --extensions-dir D:\\DevTools\\VSCodeExtensions 并平移原扩展目录。"
+
+  - id: ai-cursor-extensions
+    name: Cursor 本地扩展目录
+    category: ai
+    risk_level: migrate
+    match:
+      paths:
+        - "%USERPROFILE%\\.cursor\\extensions"
+    explain:
+      summary: "Cursor 已安装的扩展与语言服务器目录，与 VS Code 独立存放以避免目录冲突。"
+      impact: "属于活跃运行组件不可直接删除；建议关闭 Cursor 后无损搬家至独立目标目录。"
+    actions:
+      - type: migrate
+        label: "无损搬家（事务性 Junction）"
+        default_subdir: "DevTools\\CursorExtensions"
+      - type: native_move
+        label: "通过启动参数 --extensions-dir 指定新目录"
+        guide: "在 Cursor 快捷方式目标追加 --extensions-dir D:\\DevTools\\CursorExtensions 并平移原扩展目录。"
+
+  - id: ai-windsurf-cache
+    name: Windsurf AI 编辑器缓存与日志
+    category: ai
+    risk_level: safe
+    match:
+      paths:
+        - "%APPDATA%\\Windsurf\\Cache"
+        - "%APPDATA%\\Windsurf\\CachedData"
+        - "%APPDATA%\\Windsurf\\Code Cache"
+        - "%APPDATA%\\Windsurf\\GPUCache"
+        - "%APPDATA%\\Windsurf\\DawnCache"
+        - "%APPDATA%\\Windsurf\\CachedExtensionVSIXs"
+        - "%APPDATA%\\Windsurf\\logs"
+    explain:
+      summary: "Windsurf 编辑器运行时生成的 Chromium 渲染缓存、GPU 着色器缓存与诊断日志。"
+      impact: "清理不影响账号登录态、扩展及用户设置。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+
+  - id: ai-claude-desktop-cache
+    name: Claude Desktop 客户端缓存与日志
+    category: ai
+    risk_level: safe
+    match:
+      paths:
+        - "%APPDATA%\\Claude\\Cache"
+        - "%APPDATA%\\Claude\\Code Cache"
+        - "%APPDATA%\\Claude\\GPUCache"
+        - "%APPDATA%\\Claude\\DawnCache"
+        - "%APPDATA%\\Claude\\logs"
+    explain:
+      summary: "Claude Desktop（含 MCP 服务运行日志）产生的界面缓存与历史日志。"
+      impact: "清理不触碰 claude_desktop_config.json 配置与会话登录态。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+
+  - id: ai-antigravity-cache
+    name: Antigravity 客户端缓存与日志
+    category: ai
+    risk_level: safe
+    match:
+      paths:
+        - "%APPDATA%\\Antigravity\\Cache"
+        - "%APPDATA%\\Antigravity\\CachedData"
+        - "%APPDATA%\\Antigravity\\Code Cache"
+        - "%APPDATA%\\Antigravity\\GPUCache"
+        - "%APPDATA%\\Antigravity\\DawnCache"
+        - "%APPDATA%\\Antigravity\\CachedExtensionVSIXs"
+        - "%APPDATA%\\Antigravity\\logs"
+    explain:
+      summary: "Antigravity 桌面客户端生成的网页渲染缓存、代码缓存与运行日志。"
+      impact: "清理不影响本地配置与账号状态，重启后自动重建缓存。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+
+  - id: ai-codex-logs
+    name: Codex CLI 运行日志与临时文件
+    category: ai
+    risk_level: safe
+    match:
+      paths:
+        - "%USERPROFILE%\\.codex\\log"
+        - "%USERPROFILE%\\.codex\\tmp"
+    explain:
+      summary: "Codex CLI 在本地运行过程中生成的调试日志与临时中转文件。"
+      impact: "清理不影响 config.toml、认证信息与历史会话配置。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+
+  - id: ai-ollama-models
+    name: Ollama 本地大模型权重库
+    category: ai
+    risk_level: migrate
+    match:
+      paths:
+        - "%USERPROFILE%\\.ollama\\models"
+        - "%OLLAMA_MODELS%"
+    explain:
+      summary: "Ollama 拉取的本地大语言模型分片权重文件（blobs/manifests），单个模型常占 4–40 GB。"
+      impact: "属于高价值离线模型资产，严禁当作垃圾误删；优先设置 OLLAMA_MODELS 环境变量引流并平移。"
+    actions:
+      - type: env_redirect
+        label: "配置 OLLAMA_MODELS 引流至其他盘"
+        env_var: "OLLAMA_MODELS"
+        default_subdir: "AIModels\\Ollama"
+      - type: migrate
+        label: "无损搬家（事务性 Junction）"
+        default_subdir: "AIModels\\Ollama"
+
+  - id: ai-lmstudio-models
+    name: LM Studio 本地模型仓库
+    category: ai
+    risk_level: migrate
+    match:
+      paths:
+        - "%USERPROFILE%\\.lmstudio\\models"
+        - "%USERPROFILE%\\.cache\\lm-studio\\models"
+    explain:
+      summary: "LM Studio 下载的 GGUF / MLX 等本地大模型权重文件，长期极易占满系统盘。"
+      impact: "推荐在 LM Studio 内置设置修改模型目录，或通过事务性搬家平移至数据盘。"
+    actions:
+      - type: native_move
+        label: "使用 LM Studio 内置设置更改模型目录"
+        guide: "打开 LM Studio → My Models → 修改 Models Directory 至数据盘目录并迁移现有权重文件。"
+      - type: migrate
+        label: "无损搬家（事务性 Junction）"
+        default_subdir: "AIModels\\LMStudio"
+
+  - id: ai-lmstudio-cache
+    name: LM Studio 客户端渲染缓存与日志
+    category: ai
+    risk_level: safe
+    match:
+      paths:
+        - "%APPDATA%\\LM Studio\\Cache"
+        - "%APPDATA%\\LM Studio\\Code Cache"
+        - "%APPDATA%\\LM Studio\\GPUCache"
+        - "%APPDATA%\\LM Studio\\DawnCache"
+        - "%APPDATA%\\LM Studio\\logs"
+        - "%USERPROFILE%\\.lmstudio\\server-logs"
+    explain:
+      summary: "LM Studio 桌面外壳产生的浏览器渲染缓存与运行日志，不含本地模型权重。"
+      impact: "清理不影响已下载的模型与推理预设。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+
+  - id: ai-huggingface-hub
+    name: Hugging Face Hub 模型与数据集缓存
+    category: ai
+    risk_level: migrate
+    match:
+      paths:
+        - "%USERPROFILE%\\.cache\\huggingface"
+        - "%HF_HOME%"
+        - "%HUGGINGFACE_HUB_CACHE%"
+    explain:
+      summary: "transformers / diffusers / huggingface_hub 下载的 safetensors 权重、分词器与数据集缓存。"
+      impact: "重新下载耗时极长；推荐配置 HF_HOME 环境变量引流至其他盘，或执行无损搬家。"
+    actions:
+      - type: env_redirect
+        label: "配置 HF_HOME 引流至其他盘"
+        env_var: "HF_HOME"
+        default_subdir: "AIModels\\HuggingFace"
+      - type: migrate
+        label: "无损搬家（事务性 Junction）"
+        default_subdir: "AIModels\\HuggingFace"
+
+  - id: ai-modelscope-cache
+    name: 魔搭 ModelScope 本地模型缓存
+    category: ai
+    risk_level: migrate
+    match:
+      paths:
+        - "%USERPROFILE%\\.cache\\modelscope"
+        - "%MODELSCOPE_CACHE%"
+    explain:
+      summary: "国内魔搭社区 SDK 下载的大模型与多模态权重缓存，单模型常占数 GB 至数十 GB。"
+      impact: "建议设置 MODELSCOPE_CACHE 环境变量引流至其他盘，避免重复下载。"
+    actions:
+      - type: env_redirect
+        label: "配置 MODELSCOPE_CACHE 引流至其他盘"
+        env_var: "MODELSCOPE_CACHE"
+        default_subdir: "AIModels\\ModelScope"
+      - type: migrate
+        label: "无损搬家（事务性 Junction）"
+        default_subdir: "AIModels\\ModelScope"
+
+  - id: ai-torch-cache
+    name: PyTorch Hub 模型权重与缓存
+    category: ai
+    risk_level: migrate
+    match:
+      paths:
+        - "%USERPROFILE%\\.cache\\torch"
+        - "%TORCH_HOME%"
+    explain:
+      summary: "PyTorch / torchvision / torchaudio 自动下载的预训练检查点（.pth/.pt）与编译缓存。"
+      impact: "建议通过 TORCH_HOME 环境变量引流至数据盘，不影响已有训练与推理脚本。"
+    actions:
+      - type: env_redirect
+        label: "配置 TORCH_HOME 引流至其他盘"
+        env_var: "TORCH_HOME"
+        default_subdir: "AIModels\\Torch"
+      - type: migrate
+        label: "无损搬家（事务性 Junction）"
+        default_subdir: "AIModels\\Torch"
+
+  - id: ai-cuda-nv-cache
+    name: NVIDIA CUDA 与显卡着色器缓存
+    category: ai
+    risk_level: safe
+    match:
+      paths:
+        - "%APPDATA%\\NVIDIA\\ComputeCache"
+        - "%LOCALAPPDATA%\\NVIDIA\\DXCache"
+        - "%LOCALAPPDATA%\\NVIDIA\\GLCache"
+        - "%LOCALAPPDATA%\\NVIDIA\\OptixCache"
+    explain:
+      summary: "CUDA PTX JIT 内核编译缓存及 DirectX/OpenGL 着色器缓存，随驱动更新持续残留。"
+      impact: "清理安全，仅在下次首次运行 AI 推理或 3D 应用时短暂重新编译着色器。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+
+  - id: ai-comfyui-models
+    name: ComfyUI 本地生图模型目录
+    category: ai
+    risk_level: migrate
+    match:
+      paths:
+        - "%USERPROFILE%\\Documents\\ComfyUI\\models"
+        - "%LOCALAPPDATA%\\Programs\\@comfyorgcomfyui-electron\\resources\\ComfyUI\\models"
+    explain:
+      summary: "ComfyUI 存放 Checkpoint、LoRA、ControlNet 与 VAE 等生图权重的核心目录，体积可达数十至数百 GB。"
+      impact: "属于核心离线资产，严禁直接删除；建议通过 extra_model_paths.yaml 原生挂载或无损搬家。"
+    actions:
+      - type: native_move
+        label: "通过 extra_model_paths.yaml 指向数据盘"
+        guide: "将 models 目录移至数据盘后，在 ComfyUI 根目录编辑 extra_model_paths.yaml 指定新的 base_path。"
+      - type: migrate
+        label: "无损搬家（事务性 Junction）"
+        default_subdir: "AIModels\\ComfyUI"
+
+  - id: ai-comfyui-cache
+    name: ComfyUI 桌面版渲染缓存与日志
+    category: ai
+    risk_level: safe
+    match:
+      paths:
+        - "%APPDATA%\\ComfyUI\\Cache"
+        - "%APPDATA%\\ComfyUI\\Code Cache"
+        - "%APPDATA%\\ComfyUI\\GPUCache"
+        - "%APPDATA%\\ComfyUI\\DawnCache"
+        - "%APPDATA%\\ComfyUI\\logs"
+        - "%USERPROFILE%\\Documents\\ComfyUI\\temp"
+    explain:
+      summary: "ComfyUI 桌面客户端外壳产生的界面缓存、日志及重启即清的预览临时目录，不包含工作流、模型权重与已生成成品（output）。"
+      impact: "清理不影响已保存的工作流（workflow）、模型文件（models）、自定义节点（custom_nodes）与输出成品。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+
+  - id: ai-anythingllm-storage
+    name: AnythingLLM 本地向量库与文档存储
+    category: ai
+    risk_level: migrate
+    match:
+      paths:
+        - "%APPDATA%\\anythingllm-desktop\\storage"
+    explain:
+      summary: "AnythingLLM 桌面版存储的 LanceDB 向量索引、本地知识库文档与嵌入模型。"
+      impact: "包含用户个人知识库数据，不可当作临时缓存删除；建议关闭客户端后无损搬家。"
+    actions:
+      - type: migrate
+        label: "无损搬家（事务性 Junction）"
+        default_subdir: "AIData\\AnythingLLM"
+      - type: native_move
+        label: "导出备份后在配置中指定外部存储路径"
+        guide: "退出 AnythingLLM Desktop 后先备份 storage 目录，再迁移至非系统盘。"
+
+  - id: ai-anythingllm-cache
+    name: AnythingLLM 桌面客户端缓存与日志
+    category: ai
+    risk_level: safe
+    match:
+      paths:
+        - "%APPDATA%\\anythingllm-desktop\\Cache"
+        - "%APPDATA%\\anythingllm-desktop\\Code Cache"
+        - "%APPDATA%\\anythingllm-desktop\\GPUCache"
+        - "%APPDATA%\\anythingllm-desktop\\logs"
+    explain:
+      summary: "AnythingLLM Electron 壳产生的网页与 GPU 缓存，严格避开 storage 知识库。"
+      impact: "清理不影响向量数据库、文档与对话历史。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+
+  - id: ai-whisper-onnx-cache
+    name: Whisper / CLIP / FastEmbed 推理模型缓存
+    category: ai
+    risk_level: migrate
+    match:
+      paths:
+        - "%USERPROFILE%\\.cache\\whisper"
+        - "%USERPROFILE%\\.cache\\clip"
+        - "%LOCALAPPDATA%\\fastembed_cache"
+    explain:
+      summary: "本地语音识别（Whisper）、图文检索（CLIP）与轻量嵌入模型（FastEmbed/ONNX）权重缓存。"
+      impact: "单文件常达数百 MB 至数 GB，建议无损搬家至其他盘以保留离线能力。"
+    actions:
+      - type: migrate
+        label: "无损搬家（事务性 Junction）"
+        default_subdir: "AIModels\\InferenceCache"
+
+  - id: ai-trae-cache
+    name: Trae AI 编辑器渲染与扩展缓存
+    category: ai
+    risk_level: safe
+    match:
+      paths:
+        - "%APPDATA%\\Trae\\Cache"
+        - "%APPDATA%\\Trae\\CachedData"
+        - "%APPDATA%\\Trae\\Code Cache"
+        - "%APPDATA%\\Trae\\GPUCache"
+        - "%APPDATA%\\Trae\\DawnCache"
+        - "%APPDATA%\\Trae\\CachedExtensionVSIXs"
+        - "%APPDATA%\\Trae\\logs"
+    explain:
+      summary: "Trae AI IDE 运行产生的 Chromium 渲染缓存、历史 VSIX 安装包与诊断日志。"
+      impact: "严格避开 User\\settings.json、globalStorage 与工作区状态，清理后重启按需重建缓存。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+
+  - id: ai-trae-extensions
+    name: Trae 本地扩展目录
+    category: ai
+    risk_level: migrate
+    match:
+      paths:
+        - "%USERPROFILE%\\.trae\\extensions"
+    explain:
+      summary: "Trae 已安装的语言服务、AI 插件与历史扩展目录，多版本升级后体积常达数 GB。"
+      impact: "属于活跃运行组件严禁当作垃圾直接清理；建议关闭 Trae 后无损搬家至其他盘。"
+    actions:
+      - type: migrate
+        label: "无损搬家（事务性 Junction）"
+        default_subdir: "DevTools\\TraeExtensions"
+      - type: native_move
+        label: "通过启动参数 --extensions-dir 指定新目录"
+        guide: "在 Trae 快捷方式目标追加 --extensions-dir D:\\DevTools\\TraeExtensions 并平移原扩展目录。"
+
+  - id: ai-windsurf-extensions
+    name: Windsurf 本地扩展目录
+    category: ai
+    risk_level: migrate
+    match:
+      paths:
+        - "%USERPROFILE%\\.windsurf\\extensions"
+    explain:
+      summary: "Windsurf 已安装的扩展插件与语言服务器组件目录，长期积累易占用数 GB 空间。"
+      impact: "属于活跃运行组件不可直接隔离删除；建议关闭 Windsurf 后无损搬家至其他盘。"
+    actions:
+      - type: migrate
+        label: "无损搬家（事务性 Junction）"
+        default_subdir: "DevTools\\WindsurfExtensions"
+      - type: native_move
+        label: "通过启动参数 --extensions-dir 指定新目录"
+        guide: "在 Windsurf 快捷方式目标追加 --extensions-dir D:\\DevTools\\WindsurfExtensions 并平移原扩展目录。"
+
+  - id: ai-ide-workspace-storage
+    name: AI / VS Code 系编辑器工作区状态库（workspaceStorage）
+    category: ai
+    risk_level: migrate
+    match:
+      paths:
+        - "%APPDATA%\\Code\\User\\workspaceStorage"
+        - "%APPDATA%\\Cursor\\User\\workspaceStorage"
+        - "%APPDATA%\\Windsurf\\User\\workspaceStorage"
+        - "%APPDATA%\\Trae\\User\\workspaceStorage"
+        - "%APPDATA%\\Antigravity\\User\\workspaceStorage"
+        - "%APPDATA%\\Kiro\\User\\workspaceStorage"
+        - "%APPDATA%\\Code - Insiders\\User\\workspaceStorage"
+    explain:
+      summary: "VS Code / VS Code Insiders / Cursor / Windsurf / Trae / Antigravity / Kiro 按项目哈希保存的 workspaceStorage（含 state.vscdb 对话上下文与扩展索引），大量历史项目累积可达数 GB。"
+      impact: "包含对话历史与工作区状态，严禁标为安全直清；建议按需人工删除已移除项目的过期子目录，或关闭编辑器后整体无损搬家。"
+    actions:
+      - type: native_move
+        label: "核对 workspace.json 并清理已删除项目的过期工作区"
+        guide: "关闭对应编辑器后，打开 workspaceStorage 下体积最大的哈希子目录查看 workspace.json，确认对应项目已删除后再手动移除过期子目录。"
+      - type: migrate
+        label: "无损搬家（事务性 Junction）"
+        default_subdir: "DevTools\\IDEWorkspaceStorage"
+
+  - id: ai-triton-inductor-cache
+    name: PyTorch Triton / TorchInductor 内核编译缓存
+    category: ai
+    risk_level: safe
+    match:
+      paths:
+        - "%USERPROFILE%\\.triton\\cache"
+        - "%TRITON_CACHE_DIR%"
+        - "%LOCALAPPDATA%\\Temp\\torchinductor_*"
+    explain:
+      summary: "PyTorch 2.x（torch.compile / TorchInductor）与 Triton 自动编译生成的 GPU/CPU 内核缓存，跑多组推理或微调任务后常膨胀至数 GB。"
+      impact: "仅包含可重新编译的临时内核产物，不影响模型权重与训练代码；下次触发编译时按需重建，推荐配置 TRITON_CACHE_DIR 引流至其他盘。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+      - type: env_redirect
+        label: "配置 TRITON_CACHE_DIR 引流至其他盘"
+        env_var: "TRITON_CACHE_DIR"
+        default_subdir: "DevCache\\triton"
+
+  - id: ai-desktop-chat-caches
+    name: Cherry Studio / Chatbox / Jan AI 对话客户端渲染缓存与日志
+    category: ai
+    risk_level: safe
+    match:
+      paths:
+        - "%APPDATA%\\CherryStudio\\Cache"
+        - "%APPDATA%\\CherryStudio\\Code Cache"
+        - "%APPDATA%\\CherryStudio\\GPUCache"
+        - "%APPDATA%\\CherryStudio\\logs"
+        - "%APPDATA%\\xyz.chatboxapp.app\\Cache"
+        - "%APPDATA%\\xyz.chatboxapp.app\\Code Cache"
+        - "%APPDATA%\\xyz.chatboxapp.app\\GPUCache"
+        - "%APPDATA%\\xyz.chatboxapp.app\\logs"
+        - "%APPDATA%\\Jan\\Cache"
+        - "%APPDATA%\\Jan\\Code Cache"
+        - "%APPDATA%\\Jan\\GPUCache"
+        - "%APPDATA%\\Jan\\logs"
+    explain:
+      summary: "Cherry Studio、Chatbox 与 Jan 桌面客户端（Electron）产生的网页静态缓存、GPU 着色器缓存与排障日志。"
+      impact: "严格避开对话数据库、知识库向量索引、API 配置与本地模型目录，清理安全。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+
+  - id: ai-jan-models
+    name: Jan 本地大模型权重仓库
+    category: ai
+    risk_level: migrate
+    match:
+      paths:
+        - "%USERPROFILE%\\jan\\models"
+        - "%APPDATA%\\Jan\\data\\models"
+    explain:
+      summary: "Jan 桌面端下载的本地 GGUF 大语言模型权重目录，单个量化模型常占 4–20 GB。"
+      impact: "属于高价值离线模型资产，严禁直接当作垃圾清理；建议在 Jan 设置中更改 Jan Data Folder 至其他盘，或关闭客户端后无损搬家。"
+    actions:
+      - type: native_move
+        label: "在 Jan 设置中修改 Jan Data Folder 原生迁移"
+        guide: "打开 Jan → Settings → Advanced Settings → Jan Data Folder，选择其他盘目录并按提示迁移数据与模型文件。"
+      - type: migrate
+        label: "无损搬家（事务性 Junction）"
+        default_subdir: "AIModels\\Jan"
+
+  - id: ai-sd-forge-models
+    name: Stability Matrix / SD WebUI Forge 模型与整合包目录
+    category: ai
+    risk_level: migrate
+    match:
+      paths:
+        - "%APPDATA%\\StabilityMatrix\\Packages"
+        - "%APPDATA%\\StabilityMatrix\\Models"
+    explain:
+      summary: "Stability Matrix 统一管理的 Stable Diffusion WebUI Forge / ComfyUI 运行包与共享生图权重库，常占数十至数百 GB。"
+      impact: "包含核心生图权重与 Python 环境，严禁直接隔离删除；建议通过 Stability Matrix 内置迁移目录功能或关闭后无损搬家。"
+    actions:
+      - type: native_move
+        label: "在 Stability Matrix 设置中迁移 Data Directory"
+        guide: "打开 Stability Matrix → Settings → 选择 Move Data Directory，将 Packages 与 Models 完整迁移至数据盘。"
+      - type: migrate
+        label: "无损搬家（事务性 Junction）"
+        default_subdir: "AIModels\\StabilityMatrix"
+
+  - id: ai-gemini-caches
+    name: Gemini / Antigravity 临时缓存与代码追踪缓存
+    category: ai
+    risk_level: safe
+    match:
+      paths:
+        - "%USERPROFILE%\\.gemini\\tmp"
+        - "%USERPROFILE%\\.gemini\\antigravity-cli\\tmp"
+        - "%USERPROFILE%\\.gemini\\antigravity\\code_tracker"
+    explain:
+      summary: "Gemini CLI 与 Antigravity 运行过程中产生的临时中转目录与本地代码追踪缓存，严格避开会话产物（brain）与认证配置。"
+      impact: "清理不影响登录态、全局规则与历史对话记录，下次运行按需重建。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+
+  - id: ai-gemini-sessions
+    name: Gemini / Antigravity 会话产物与多模态记录（.gemini）
+    category: ai
+    risk_level: migrate
+    match:
+      paths:
+        - "%USERPROFILE%\\.gemini\\antigravity-cli\\brain"
+        - "%USERPROFILE%\\.gemini\\antigravity\\brain"
+        - "%USERPROFILE%\\.gemini\\antigravity\\conversations"
+        - "%USERPROFILE%\\.gemini\\antigravity-cli\\conversations"
+    explain:
+      summary: "Antigravity / Gemini CLI 本地保存的会话上下文、截图、录屏与工具输出产物，高频使用时数周即可膨胀至数十 GB。"
+      impact: "包含近期对话记录与工作产物，严禁整包当作垃圾直清；建议按时间筛选清理过期旧会话（如 --older-than 15d），或彻底退出客户端后整体无损搬家。"
+    actions:
+      - type: native_move
+        label: "按时间清理过期会话或彻底退出后搬家"
+        guide: "先用 diskpulse-cli tree/inspect 配合 --older-than 15d 或 --include age_buckets 识别过期会话目录，确认无需保留后再分批隔离清理；如需治本，退出全部 Antigravity / Patchbay 进程后搬家至数据盘。"
+      - type: migrate
+        label: "无损搬家（事务性 Junction）"
+        default_subdir: "AIData\\GeminiBrain"
+
+  - id: ai-codex-sessions
+    name: Codex CLI / 桌面端会话与归档记录（.codex）
+    category: ai
+    risk_level: migrate
+    match:
+      paths:
+        - "%USERPROFILE%\\.codex\\sessions"
+        - "%USERPROFILE%\\.codex\\archived_sessions"
+    explain:
+      summary: "Codex CLI 与桌面客户端保存的历史对话轨迹与归档会话目录，高频使用易累积数 GB。"
+      impact: "包含历史对话上下文，严禁直接当作临时缓存盲删；建议按时间筛选过期会话后清理，或退出 Codex 后无损搬家。"
+    actions:
+      - type: native_move
+        label: "按时间筛选清理过期历史会话"
+        guide: "退出 Codex 后使用 diskpulse-cli inspect --path %USERPROFILE%\\.codex\\sessions --include age_buckets 查看时间分布，按需清理超期旧会话目录。"
+      - type: migrate
+        label: "无损搬家（事务性 Junction）"
+        default_subdir: "AIData\\CodexSessions"
+
+  - id: ai-codex-runtimes-cache
+    name: Codex 多版本内置运行时缓存（codex-runtimes）
+    category: ai
+    risk_level: migrate
+    match:
+      paths:
+        - "%USERPROFILE%\\.cache\\codex-runtimes"
+    explain:
+      summary: "Codex 客户端自动下载与升级后遗留的多版本运行时组件目录，旧版本往往长期驻留占用数 GB。"
+      impact: "包含当前活跃版本运行时，严禁整目录删除；建议核对当前活跃版本号后仅移除已淘汰旧版本，或退出后整体无损搬家。"
+    actions:
+      - type: native_move
+        label: "核对活跃版本后移除淘汰的旧运行时子目录"
+        guide: "退出 Codex 桌面端后检查 .cache\\codex-runtimes 下各子目录修改时间，保留最新版本并按需隔离清理已过期旧版本。"
+      - type: migrate
+        label: "无损搬家（事务性 Junction）"
+        default_subdir: "AIData\\CodexRuntimes"
+
+  - id: ai-codex-uwp-runtime
+    name: OpenAI Codex UWP / MSIX 运行时应用包
+    category: ai
+    risk_level: command
+    match:
+      paths:
+        - "%LOCALAPPDATA%\\Packages\\OpenAI.Codex*"
+        - "%PROGRAMFILES%\\WindowsApps\\OpenAI.Codex*"
+    explain:
+      summary: "OpenAI Codex 桌面端通过 MSIX/AppX 注册的运行时应用包（含可能残存的旧版本 PrimaryRuntime），每个版本约占 900 MB–1 GB。"
+      impact: "受 Windows AppX 部署引擎与 Packages/WindowsApps 安全护栏保护，严禁直接删文件或建 Junction；卸载旧版本必须使用官方 Remove-AppxPackage 命令。"
+    actions:
+      - type: native_move
+        label: "使用 PowerShell 官方命令核查并卸载旧版 Codex 运行时包"
+        guide: "彻底退出 Codex（如遇 0x80073D02 动态依赖占用请在重启后执行）并运行：Get-AppxPackage OpenAI.Codex* | Select Name,Version；确认旧版后执行 Get-AppxPackage <旧包名> | Remove-AppxPackage。"
+
+  - id: ai-claude-code-caches
+    name: Claude Code 调试日志与临时快照缓存（.claude）
+    category: ai
+    risk_level: safe
+    match:
+      paths:
+        - "%USERPROFILE%\\.claude\\debug"
+        - "%USERPROFILE%\\.claude\\shell-snapshots"
+        - "%USERPROFILE%\\.claude\\todos"
+    explain:
+      summary: "Claude Code CLI 运行产生的调试日志、Shell 环境快照与临时任务清单缓存，严格避开 settings.json 与 projects 会话记录。"
+      impact: "清理不影响认证状态、CLAUDE.md、MCP 配置与历史对话记录。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+
+  - id: ai-claude-code-sessions
+    name: Claude Code 历史会话与文件编辑快照（.claude）
+    category: ai
+    risk_level: migrate
+    match:
+      paths:
+        - "%USERPROFILE%\\.claude\\projects"
+        - "%USERPROFILE%\\.claude\\file-history"
+    explain:
+      summary: "Claude Code 按项目保存的完整对话记录（projects）与文件变更回退历史（file-history），长期开发易占数 GB。"
+      impact: "包含历史对话与回退快照，不可当作垃圾直清；建议按时间筛选超期项目会话后隔离，或退出后无损搬家。"
+    actions:
+      - type: native_move
+        label: "按时间清理超期会话或文件回退历史"
+        guide: "运行 diskpulse-cli inspect --path %USERPROFILE%\\.claude\\projects --include age_buckets 查看过期分布，按需清理超期旧项目目录。"
+      - type: migrate
+        label: "无损搬家（事务性 Junction）"
+        default_subdir: "AIData\\ClaudeProjects"
+
+  - id: ai-cursor-projects
+    name: Cursor 项目级 AI 索引与本地工作区数据（.cursor\\projects）
+    category: ai
+    risk_level: migrate
+    match:
+      paths:
+        - "%USERPROFILE%\\.cursor\\projects"
+    explain:
+      summary: "Cursor 按工作区存放的本地代理轨迹、索引缓存与工具状态数据，长期积累可达数 GB。"
+      impact: "包含工作区级 AI 索引与上下文，严禁盲删；建议清理已删除项目的残留目录或关闭 Cursor 后无损搬家。"
+    actions:
+      - type: native_move
+        label: "核对并清理已移除项目对应的历史子目录"
+        guide: "退出 Cursor 后按修改时间核对 .cursor\\projects 下的旧项目子目录，确认对应工程已删除后再隔离清理。"
+      - type: migrate
+        label: "无损搬家（事务性 Junction）"
+        default_subdir: "AIData\\CursorProjects"
+
+  - id: ai-kiro-cache
+    name: Kiro AI 编辑器渲染与扩展缓存
+    category: ai
+    risk_level: safe
+    match:
+      paths:
+        - "%APPDATA%\\Kiro\\Cache"
+        - "%APPDATA%\\Kiro\\CachedData"
+        - "%APPDATA%\\Kiro\\Code Cache"
+        - "%APPDATA%\\Kiro\\GPUCache"
+        - "%APPDATA%\\Kiro\\DawnCache"
+        - "%APPDATA%\\Kiro\\CachedExtensionVSIXs"
+        - "%APPDATA%\\Kiro\\logs"
+    explain:
+      summary: "Kiro AI IDE 运行产生的 Chromium 渲染缓存、历史 VSIX 安装包与诊断日志。"
+      impact: "严格避开 User\\settings.json、globalStorage 与工作区状态，清理后重启按需重建缓存。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+
+  - id: ai-kiro-extensions
+    name: Kiro 本地扩展目录
+    category: ai
+    risk_level: migrate
+    match:
+      paths:
+        - "%USERPROFILE%\\.kiro\\extensions"
+    explain:
+      summary: "Kiro 已安装的扩展插件与语言服务器组件目录，长期积累易占用数 GB 空间。"
+      impact: "属于活跃运行组件不可直接隔离删除；建议关闭 Kiro 后无损搬家至其他盘。"
+    actions:
+      - type: migrate
+        label: "无损搬家（事务性 Junction）"
+        default_subdir: "DevTools\\KiroExtensions"
+      - type: native_move
+        label: "通过启动参数 --extensions-dir 指定新目录"
+        guide: "在 Kiro 快捷方式目标追加 --extensions-dir D:\\DevTools\\KiroExtensions 并平移原扩展目录。"
+
+  - id: ai-ollama-logs
+    name: Ollama 桌面端与推理服务运行日志
+    category: ai
+    risk_level: safe
+    match:
+      paths:
+        - "%LOCALAPPDATA%\\Ollama\\logs"
+    explain:
+      summary: "Ollama Windows 客户端与后台服务运行产生的诊断日志目录（server.log / app.log），高频调用本地模型后易持续膨胀。"
+      impact: "精确限定于 Local\\Ollama\\logs，严格避开 %USERPROFILE%\\.ollama\\models 模型权重与 id_ed25519 私钥，清理安全。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+
+  - id: ai-huggingface-datasets
+    name: Hugging Face Datasets 本地 Arrow 数据集缓存
+    category: ai
+    risk_level: migrate
+    match:
+      paths:
+        - "%USERPROFILE%\\.cache\\huggingface\\datasets"
+        - "%HF_DATASETS_CACHE%"
+    explain:
+      summary: "datasets 库下载与预处理生成的 Arrow / Parquet 本地数据集缓存，训练与评测任务常占用 10–100+ GB。"
+      impact: "重新下载与预处理耗时极长，严禁当作垃圾直接清理；优先配置 HF_DATASETS_CACHE 引流至数据盘，或执行无损搬家。"
+    actions:
+      - type: env_redirect
+        label: "配置 HF_DATASETS_CACHE 引流至其他盘"
+        env_var: "HF_DATASETS_CACHE"
+        default_subdir: "AIModels\\HuggingFaceDatasets"
+      - type: migrate
+        label: "无损搬家（事务性 Junction）"
+        default_subdir: "AIModels\\HuggingFaceDatasets"
+
+  - id: ai-huggingface-xet-cache
+    name: Hugging Face Hub Xet 分块传输缓存
+    category: ai
+    risk_level: safe
+    match:
+      paths:
+        - "%USERPROFILE%\\.cache\\huggingface\\xet"
+        - "%HF_XET_CACHE%"
+    explain:
+      summary: "新版 huggingface_hub 使用 Xet 协议拉取超大权重文件时写入的本地分块去重缓存，与 hub 快照目录并存易导致双重占用。"
+      impact: "仅清理可重新拉取的 Xet 传输块缓存，绝不触碰已下载完成的 hub 模型快照；支持配置 HF_XET_CACHE 引流至其他盘。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+      - type: env_redirect
+        label: "配置 HF_XET_CACHE 引流至其他盘"
+        env_var: "HF_XET_CACHE"
+        default_subdir: "DevCache\\hf-xet"
+
+  - id: ai-lmstudio-backends
+    name: LM Studio 多版本推理引擎后端（llama.cpp / CUDA / Vulkan）
+    category: ai
+    risk_level: migrate
+    match:
+      paths:
+        - "%USERPROFILE%\\.lmstudio\\extensions\\backends"
+    explain:
+      summary: "LM Studio 自动下载并保留的多版本 CUDA / Vulkan / ROCm / CPU 推理后端运行库，升级多次后常占 4–15 GB。"
+      impact: "包含当前正在使用的活跃推理引擎，严禁直接当作垃圾全删；请在 LM Studio Runtime 管理界面卸载旧版本，或退出后无损搬家。"
+    actions:
+      - type: native_move
+        label: "在 LM Studio「Discover → Runtime」移除旧版本推理后端"
+        guide: "打开 LM Studio → Runtime 管理页，卸载不再使用的旧版 llama.cpp / CUDA 后端以安全释放空间。"
+      - type: migrate
+        label: "无损搬家（事务性 Junction）"
+        default_subdir: "AIModels\\LMStudioBackends"
+
+  - id: ai-sd-webui-models
+    name: Stable Diffusion WebUI / Forge 独立版生图模型目录
+    category: ai
+    risk_level: migrate
+    match:
+      paths:
+        - "%USERPROFILE%\\stable-diffusion-webui\\models"
+        - "%USERPROFILE%\\stable-diffusion-webui-forge\\models"
+        - "%USERPROFILE%\\webui\\models"
+    explain:
+      summary: "AUTOMATIC1111 Stable Diffusion WebUI 与 Forge 独立部署在用户目录下的生图大模型（Checkpoint / LoRA / VAE / ControlNet），常占数十至数百 GB。"
+      impact: "属于核心离线权重资产且与 outputs 成品目录分离，严禁直接隔离删除；建议通过 --ckpt-dir / --lora-dir 启动参数原生挂载数据盘，或关闭后无损搬家。"
+    actions:
+      - type: native_move
+        label: "通过 webui-user.bat 启动参数指定数据盘模型目录"
+        guide: "将 models 目录移至数据盘后，在 webui-user.bat 的 COMMANDLINE_ARGS 中配置 --ckpt-dir、--lora-dir、--vae-dir 等指向新路径。"
+      - type: migrate
+        label: "无损搬家（事务性 Junction）"
+        default_subdir: "AIModels\\SDWebUI"
+
+  - id: ai-llamacpp-cache
+    name: llama.cpp CLI / Server 自动拉取模型缓存
+    category: ai
+    risk_level: migrate
+    match:
+      paths:
+        - "%LOCALAPPDATA%\\llama.cpp"
+        - "%USERPROFILE%\\.cache\\llama.cpp"
+        - "%LLAMA_CACHE%"
+    explain:
+      summary: "llama-cli / llama-server 通过 -hf 参数自动下载缓存的本地 GGUF 量化权重文件，单个大模型常占 4–30 GB。"
+      impact: "属于高价值离线权重资产，严禁直接删除；建议设置 LLAMA_CACHE 环境变量引流至其他盘或执行无损搬家。"
+    actions:
+      - type: env_redirect
+        label: "配置 LLAMA_CACHE 引流至其他盘"
+        env_var: "LLAMA_CACHE"
+        default_subdir: "AIModels\\LlamaCpp"
+      - type: migrate
+        label: "无损搬家（事务性 Junction）"
+        default_subdir: "AIModels\\LlamaCpp"
+
+  - id: ai-openwebui-data
+    name: Open WebUI 本地数据库与知识库存储目录
+    category: ai
+    risk_level: migrate
+    match:
+      paths:
+        - "%USERPROFILE%\\.open-webui"
+        - "%LOCALAPPDATA%\\open-webui"
+    explain:
+      summary: "本地部署的 Open WebUI 保存的 SQLite 对话库、上传文档、RAG 向量索引与缓存模型。"
+      impact: "包含个人对话与知识库数据，严禁当作缓存直删；建议停止服务后通过 DATA_DIR 环境变量迁移至数据盘，或执行无损搬家。"
+    actions:
+      - type: native_move
+        label: "通过 DATA_DIR 环境变量原生迁移 Open WebUI 数据目录"
+        guide: "停止 Open WebUI 进程并备份原目录后，配置 DATA_DIR 指向数据盘目录并平移已有文件再重启。"
+      - type: migrate
+        label: "无损搬家（事务性 Junction）"
+        default_subdir: "AIData\\OpenWebUI"
+
+  - id: ai-vllm-flashinfer-cache
+    name: vLLM / FlashInfer GPU 内核 JIT 编译缓存
+    category: ai
+    risk_level: safe
+    match:
+      paths:
+        - "%USERPROFILE%\\.cache\\vllm"
+        - "%VLLM_CACHE_ROOT%"
+        - "%USERPROFILE%\\.cache\\flashinfer"
+        - "%FLASHINFER_WORKSPACE_BASE%"
+    explain:
+      summary: "vLLM 与 FlashInfer 针对不同显卡架构和模型尺寸即时编译（JIT）生成的 CUDA/Torch 内核缓存。"
+      impact: "100% 为可重建编译缓存，绝不触碰模型权重与训练代码；清理后仅在下次推理启动时重新编译所需内核。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+      - type: env_redirect
+        label: "配置 VLLM_CACHE_ROOT 引流至其他盘"
+        env_var: "VLLM_CACHE_ROOT"
+        default_subdir: "DevCache\\vllm"
+
+  - id: ai-wandb-tensorboard-cache
+    name: Weights & Biases (W&B) 制品下载缓存与 TensorBoard 临时信息
+    category: ai
+    risk_level: safe
+    match:
+      paths:
+        - "%USERPROFILE%\\.cache\\wandb"
+        - "%WANDB_CACHE_DIR%"
+        - "%LOCALAPPDATA%\\Temp\\.tensorboard-info"
+    explain:
+      summary: "W&B SDK 拉取远端 Artifacts 时在用户缓存目录写入的去重副本，以及 TensorBoard 运行期生成的临时发现文件。"
+      impact: "严格避开项目内的 wandb 运行日志与模型检查点目录，清理安全；支持通过 WANDB_CACHE_DIR 引流至其他盘。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+      - type: env_redirect
+        label: "配置 WANDB_CACHE_DIR 引流至其他盘"
+        env_var: "WANDB_CACHE_DIR"
+        default_subdir: "DevCache\\wandb"
+
+  - id: ai-tensorrt-onnx-cache
+    name: NVIDIA TensorRT 与 ONNX Runtime 编译引擎缓存
+    category: ai
+    risk_level: safe
+    match:
+      paths:
+        - "%LOCALAPPDATA%\\NVIDIA\\TensorRT"
+        - "%USERPROFILE%\\.cache\\tensorrt"
+        - "%USERPROFILE%\\.cache\\onnxruntime"
+    explain:
+      summary: "TensorRT 引擎序列化缓存与 ONNX Runtime 图优化编译缓存，在多分辨率/多精度本地推理场景下易持续堆积。"
+      impact: "仅包含可重新生成的编译优化产物，绝不影响原始 .onnx 模型文件与用户工程代码。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+
+  - id: ai-ml-pretrained-weights
+    name: Keras / timm / Ultralytics YOLO 预训练模型权重缓存
+    category: ai
+    risk_level: migrate
+    match:
+      paths:
+        - "%USERPROFILE%\\.keras\\datasets"
+        - "%USERPROFILE%\\.keras\\models"
+        - "%KERAS_HOME%"
+        - "%USERPROFILE%\\.cache\\timm"
+        - "%USERPROFILE%\\.cache\\ultralytics"
+    explain:
+      summary: "视觉与通用深度学习框架（Keras / timm / Ultralytics YOLO）自动下载的预训练权重与公开数据集缓存。"
+      impact: "离线重下耗时较长，严禁当作临时垃圾直接清理；推荐通过框架环境变量（如 KERAS_HOME）或无损搬家移至数据盘。"
+    actions:
+      - type: native_move
+        label: "配置 KERAS_HOME 或 Ultralytics settings.json 更改权重目录"
+        guide: "在用户环境变量设置 KERAS_HOME=D:\\AIModels\\Keras，或在 %APPDATA%\\Ultralytics\\settings.json 修改 weights_dir / datasets_dir。"
+      - type: migrate
+        label: "无损搬家（事务性 Junction）"
+        default_subdir: "AIModels\\MLWeights"
+
+  - id: ai-vscode-insiders-cache
+    name: VS Code Insiders 预览版渲染与扩展缓存
+    category: ai
+    risk_level: safe
+    match:
+      paths:
+        - "%APPDATA%\\Code - Insiders\\Cache"
+        - "%APPDATA%\\Code - Insiders\\CachedData"
+        - "%APPDATA%\\Code - Insiders\\Code Cache"
+        - "%APPDATA%\\Code - Insiders\\GPUCache"
+        - "%APPDATA%\\Code - Insiders\\DawnCache"
+        - "%APPDATA%\\Code - Insiders\\CachedExtensionVSIXs"
+        - "%APPDATA%\\Code - Insiders\\logs"
+    explain:
+      summary: "VS Code Insiders 高频每日更新积累的 V8 字节码缓存、GPU 着色器缓存、旧版 VSIX 安装包与诊断日志。"
+      impact: "严格避开 User\\settings.json、globalStorage 与工作区状态，清理后下次启动自动按需重建。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+
+  - id: ai-vscode-insiders-extensions
+    name: VS Code Insiders 本地扩展目录
+    category: ai
+    risk_level: migrate
+    match:
+      paths:
+        - "%USERPROFILE%\\.vscode-insiders\\extensions"
+    explain:
+      summary: "VS Code Insiders 安装的语言服务器与预发布 AI 插件目录，高频更新易残留大量历史版本占数 GB。"
+      impact: "属于活跃运行组件严禁直接隔离删除；建议关闭编辑器后无损搬家或使用 --extensions-dir 指定数据盘路径。"
+    actions:
+      - type: migrate
+        label: "无损搬家（事务性 Junction）"
+        default_subdir: "DevTools\\VSCodeInsidersExtensions"
+      - type: native_move
+        label: "通过启动参数 --extensions-dir 指定新目录"
+        guide: "在 VS Code Insiders 快捷方式目标追加 --extensions-dir D:\\DevTools\\VSCodeInsidersExtensions 并平移原扩展目录。"
+
+  - id: ai-antigravity-extensions
+    name: Antigravity 本地扩展目录
+    category: ai
+    risk_level: migrate
+    match:
+      paths:
+        - "%USERPROFILE%\\.antigravity\\extensions"
+    explain:
+      summary: "Antigravity IDE 已安装的语言服务与 AI 扩展插件目录，长期使用易累积数 GB。"
+      impact: "属于活跃运行组件不可直接隔离删除；建议关闭 Antigravity 后无损搬家至其他盘。"
+    actions:
+      - type: migrate
+        label: "无损搬家（事务性 Junction）"
+        default_subdir: "DevTools\\AntigravityExtensions"
+      - type: native_move
+        label: "通过启动参数 --extensions-dir 指定新目录"
+        guide: "退出 Antigravity 后将扩展目录平移至数据盘并通过 --extensions-dir 或无损搬家保持路径兼容。"
+
+  - id: ai-zed-extensions
+    name: Zed 编辑器扩展与语言服务器目录
+    category: ai
+    risk_level: migrate
+    match:
+      paths:
+        - "%LOCALAPPDATA%\\Zed\\extensions"
+        - "%LOCALAPPDATA%\\Zed\\languages"
+    explain:
+      summary: "Zed 在 Windows 上自动下载管理的各编程语言服务器（rust-analyzer / pyright / vtsls 等）与扩展二进制目录，常占数 GB。"
+      impact: "严格避开 %APPDATA%\\Zed 个人配置与 %LOCALAPPDATA%\\Zed\\db 工作区状态库；属于活跃运行组件不可盲删，建议关闭 Zed 后无损搬家。"
+    actions:
+      - type: migrate
+        label: "无损搬家（事务性 Junction）"
+        default_subdir: "DevTools\\ZedExtensions"
+      - type: native_move
+        label: "在 Zed 扩展管理器中卸载未使用的语言服务"
+        guide: "打开 Zed → Extensions 卸载闲置语言插件，或在完全退出 Zed 后将 languages/extensions 搬家至数据盘。"
+
+  - id: ai-continue-opencode-cache
+    name: Continue / OpenCode 本地代码索引缓存与日志
+    category: ai
+    risk_level: safe
+    match:
+      paths:
+        - "%USERPROFILE%\\.continue\\index"
+        - "%USERPROFILE%\\.continue\\logs"
+        - "%LOCALAPPDATA%\\opencode\\cache"
+        - "%LOCALAPPDATA%\\opencode\\log"
+        - "%USERPROFILE%\\.cache\\opencode"
+    explain:
+      summary: "Continue.dev 与 OpenCode AI 编程助手产生的本地代码索引缓存与排障日志。"
+      impact: "精确避开 .continue\\config.yaml / sessions 与 OpenCode 认证、配置及会话数据库，清理后按需重建索引。"
+    actions:
+      - type: quarantine
+        label: "移入隔离区清理"
+
+  - id: ai-cherry-studio-data
+    name: Cherry Studio 本地知识库、附件与对话数据目录
+    category: ai
+    risk_level: migrate
+    match:
+      paths:
+        - "%APPDATA%\\CherryStudio\\Data"
+    explain:
+      summary: "Cherry Studio 保存的本地对话数据库、向量知识库索引、嵌入模型与附件文件，高频知识库使用常占数 GB。"
+      impact: "包含重要个人知识库与对话资产，严禁当作缓存直接删除；请在 Cherry Studio 设置中备份或更改数据目录，或完全退出后无损搬家。"
+    actions:
+      - type: native_move
+        label: "在 Cherry Studio「设置 → 数据设置」备份并更改数据目录"
+        guide: "打开 Cherry Studio → 设置 → 数据设置，先执行完整备份，再更改本地数据目录或退出客户端后执行无损搬家。"
+      - type: migrate
+        label: "无损搬家（事务性 Junction）"
+        default_subdir: "AIData\\CherryStudio"

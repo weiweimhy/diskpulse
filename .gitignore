@@ -1,0 +1,33 @@
+# Rust / Cargo
+/target/
+**/target/
+**/*.rs.bk
+
+# Node / Frontend / Tauri
+node_modules/
+dist/
+dist-ssr/
+*.local
+apps/desktop/src-tauri/gen/schemas/
+
+# Local databases & runtime artifacts
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.vhdx
+
+# Secrets & environment
+.env
+.env.*
+!.env.example
+
+# OS, Editors & Local Automation
+.DS_Store
+Thumbs.db
+.vscode/
+!.vscode/extensions.json
+.idea/
+*.log
+.roadmap-runner.json

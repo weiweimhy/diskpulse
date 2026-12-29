@@ -1,0 +1,23 @@
+[package]
+name = "diskpulse-poc"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+readme.workspace = true
+keywords.workspace = true
+categories.workspace = true
+description = "DiskPulse P1 standalone CLI POC for volume scanning, ghost-space reconciliation, pruned SQLite snapshots, Diff reporting, and offline fallback self-test."
+
+[[bin]]
+name = "diskpulse-poc"
+path = "src/main.rs"
+
+[dependencies]
+core-mft = { workspace = true }
+core-protocol = { workspace = true }
+core-snapshot = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }

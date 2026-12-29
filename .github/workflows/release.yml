@@ -1,0 +1,174 @@
+name: Release Portable
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Optional version tag to verify and package (must match v<Cargo.toml version> when set)"
+        required: false
+        type: string
+      publish_release:
+        description: "Publish GitHub Release on workflow_dispatch (tag push always publishes)"
+        required: false
+        default: false
+        type: boolean
+      draft:
+        description: "Create the GitHub Release as a draft for manual review before going live"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build-and-release:
+    name: Build, Audit & Release Windows x64 Portable
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate version alignment & resolve release metadata
+        id: meta
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $cargoToml = Get-Content -LiteralPath Cargo.toml -Raw -Encoding UTF8
+          $m = [regex]::Match($cargoToml, '(?ms)^\[workspace\.package\]\s*(?:(?!^\[).)*?^\s*version\s*=\s*"([^"]+)"')
+          if (-not $m.Success) {
+            throw "Failed to parse [workspace.package].version from Cargo.toml"
+          }
+          $cargoVersion = $m.Groups[1].Value.Trim()
+          $expectedTag = "v$cargoVersion"
+
+          if ($env:GITHUB_REF_TYPE -eq "tag") {
+            $rawTag = $env:GITHUB_REF_NAME
+            if ($rawTag -cne $expectedTag) {
+              throw "Push tag '$rawTag' must strictly match Cargo.toml version tag '$expectedTag'."
+            }
+          } elseif (-not [string]::IsNullOrWhiteSpace("${{ inputs.tag }}")) {
+            $trimmedTag = "${{ inputs.tag }}".Trim()
+            $rawTag = if ($trimmedTag.StartsWith("v")) { $trimmedTag } else { "v$trimmedTag" }
+            if ($rawTag -cne $expectedTag) {
+              throw "Manual tag '$rawTag' must strictly match Cargo.toml version tag '$expectedTag'."
+            }
+          } else {
+            $rawTag = $expectedTag
+          }
+
+          $version = $rawTag.TrimStart("v")
+          $isPrerelease = if ($version -match '-') { "true" } else { "false" }
+          $shouldPublish = if ($env:GITHUB_REF_TYPE -eq "tag" -or "${{ inputs.publish_release }}" -eq "true") { "true" } else { "false" }
+          $isDraft = if ("${{ inputs.draft }}" -eq "true") { "true" } else { "false" }
+
+          "tag=$rawTag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "is_prerelease=$isPrerelease" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "should_publish=$shouldPublish" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "is_draft=$isDraft" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          Write-Host "Validated release metadata: tag=$rawTag version=$version prerelease=$isPrerelease draft=$isDraft publish=$shouldPublish"
+
+      - name: Install Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Cache Cargo dependencies and artifacts
+        uses: Swatinem/rust-cache@v2
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: apps/desktop/pnpm-lock.yaml
+
+      - name: Install frontend dependencies
+        shell: pwsh
+        run: pnpm --dir apps/desktop install --frozen-lockfile
+
+      - name: Run pre-release quality & hygiene gates
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $PSNativeCommandUseErrorActionPreference = $true
+          pwsh -File scripts/check-oss-hygiene.ps1
+          pwsh -File scripts/verify-review-ledger.ps1 -Mode release-gate -SkipGitScopeCheck
+          cargo fmt --all -- --check
+          cargo clippy --workspace --all-targets -- -D warnings
+          $env:RUSTDOCFLAGS = "-D warnings"
+          cargo doc --workspace --no-deps
+          cargo test --workspace
+          pnpm --dir apps/desktop typecheck
+          pnpm --dir apps/desktop test:run
+
+      - name: Build & security-audit Windows x64 portable package
+        shell: pwsh
+        run: pwsh -File scripts/package-portable.ps1 -Version "${{ steps.meta.outputs.version }}"
+
+      - name: Smoke-test packaged diskpulse-cli.exe
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $PSNativeCommandUseErrorActionPreference = $true
+          $stage = "dist/portable/DiskPulse-v${{ steps.meta.outputs.version }}-win64-portable"
+          & "$stage/diskpulse-cli.exe" --version
+          & "$stage/diskpulse-cli.exe" --help | Out-Null
+          & "$stage/diskpulse-cli.exe" summary --help | Out-Null
+          & "$stage/diskpulse-cli.exe" report --help | Out-Null
+
+      - name: Upload portable release artifacts to workflow run
+        uses: actions/upload-artifact@v4
+        with:
+          name: DiskPulse-v${{ steps.meta.outputs.version }}-win64-portable
+          path: |
+            dist/portable/DiskPulse-v${{ steps.meta.outputs.version }}-win64-portable.zip
+            dist/portable/DiskPulse-v${{ steps.meta.outputs.version }}-win64-portable.zip.sha256
+            dist/portable/DiskPulse-v${{ steps.meta.outputs.version }}-win64-portable/SHA256SUMS.txt
+          if-no-files-found: error
+
+      - name: Create GitHub Release
+        if: steps.meta.outputs.should_publish == 'true'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $PSNativeCommandUseErrorActionPreference = $true
+          $tag = "${{ steps.meta.outputs.tag }}"
+          $ver = "${{ steps.meta.outputs.version }}"
+          $zip = "dist/portable/DiskPulse-v$ver-win64-portable.zip"
+          $zipSha = "$zip.sha256"
+          $sums = "dist/portable/DiskPulse-v$ver-win64-portable/SHA256SUMS.txt"
+          $notesFile = "docs/RELEASE_NOTES_$tag.md"
+
+          $argsList = @(
+            "release", "create", $tag,
+            $zip, $zipSha, $sums,
+            "--title", "DiskPulse $tag",
+            "--verify-tag"
+          )
+          if ("${{ steps.meta.outputs.is_prerelease }}" -eq "true") {
+            $argsList += "--prerelease"
+          }
+          if ("${{ steps.meta.outputs.is_draft }}" -eq "true") {
+            $argsList += "--draft"
+          }
+          if (Test-Path -LiteralPath $notesFile -PathType Leaf) {
+            $argsList += @("--notes-file", $notesFile)
+          } else {
+            $argsList += "--generate-notes"
+          }
+          gh @argsList
